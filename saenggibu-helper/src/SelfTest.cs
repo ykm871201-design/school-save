@@ -1,0 +1,200 @@
+// 자체 시험: SaenggibuHelper.exe /selftest [/out=결과파일]
+// 실제 자료는 건드리지 않습니다. 가짜 "나이스" 창을 띄워 자동 옮기기와 단축키 옮기기를 확인합니다.
+// (시험 중 마우스 커서가 시험 창으로 움직여 한 번 클릭합니다)
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows.Forms;
+
+namespace Saenggibu
+{
+    static class SelfTest
+    {
+        static readonly StringBuilder log = new StringBuilder();
+        static int fails;
+
+        static void Check(string name, bool ok, string detail = "")
+        {
+            if (!ok) fails++;
+            log.AppendLine((ok ? "[통과] " : "[실패] ") + name + (detail.Length > 0 ? "  " + detail : ""));
+        }
+
+        public static int Run(string[] args)
+        {
+            string outFile = Path.Combine(Path.GetTempPath(), "saenggibu_selftest.txt");
+            foreach (var a in args) if (a.StartsWith("/out=", StringComparison.OrdinalIgnoreCase)) outFile = a.Substring(5).Trim('"');
+            bool uiOnly = args.Any(a => a.Equals("/nouitest", StringComparison.OrdinalIgnoreCase));
+
+            try { Units(); } catch (Exception ex) { Check("단위 시험 예외", false, ex.ToString()); }
+            if (!uiOnly)
+            {
+                try { Automation(); } catch (Exception ex) { Check("옮기기 시험 예외", false, ex.ToString()); }
+            }
+            log.AppendLine(fails == 0 ? "== 모두 통과 ==" : "== 실패 " + fails + "건 ==");
+            File.WriteAllText(outFile, log.ToString(), new UTF8Encoding(true));
+            return fails == 0 ? 0 : 1;
+        }
+
+        static void Units()
+        {
+            Check("나이스 바이트(한글3·영문1·줄바꿈2)", TextTools.NeisBytes("가a\r\n나") == 3 + 1 + 2 + 3);
+            Check("글자수(줄바꿈 제외)", TextTools.Chars("가 a\r\n나") == 4);
+            var reps = TextTools.DefaultReplacements();
+            string c = TextTools.Clean("“책”을  읽음 .  끝..  그리고…", reps, true);
+            Check("특수문자·공백 정리", c == "\"책\"을 읽음. 끝. 그리고...", c);
+            Check("이어 붙이기", TextTools.Append("열심히 함", "잘함.") == "열심히 함. 잘함.");
+            Check("특수문자 찾기", TextTools.OddChars("가★나·다").SequenceEqual(new[] { "★" }));
+            var k = Native.ParseKeys("{TAB 2}{enter}{DOWN}");
+            Check("이동 키 해석", k.Count == 4 && k[0] == Keys.Tab && k[1] == Keys.Tab && k[2] == Keys.Enter && k[3] == Keys.Down);
+            var items = new List<BankItem>(); var errs = new List<string>();
+            Bank.Parse(new[] { "[교과:국어:34]", "## 듣기·말하기", "발표 | 상 | 중 | 하", "# 주석", "[종합]", "성실 | 가 | 나 | 다" }, "t", items, errs);
+            Check("예시문 형식 읽기", items.Count == 2 && items[0].Subject == "국어" && items[0].Band == "34" && items[0].Category == "듣기·말하기" && items[1].S.Count == 3 && errs.Count == 0);
+            var d = new AppData(); d.EnsureDefaults();
+            var json = Storage.ToJson(d);
+            var d2 = Storage.FromJson(json);
+            Check("자료 저장 형식 왕복", d2.Settings.Limits["종합"] == 500 && d2.Settings.Subjects.Count == d.Settings.Subjects.Count);
+
+            // 동봉된 예시문 검사
+            Bank.Load();
+            Check("동봉 예시문 읽기 오류 없음", Bank.Errors.Count == 0, string.Join(" / ", Bank.Errors.Take(5)));
+            Check("동봉 예시문 개수", Bank.Items.Count >= 100, Bank.Items.Count + "개");
+            int odd = 0, three = 0;
+            var oddList = new List<string>();
+            foreach (var b in Bank.Items)
+            {
+                if (b.S.Count == 3) three++;
+                foreach (var s in b.S) { var o = TextTools.OddChars(s); if (o.Count > 0) { odd++; oddList.AddRange(o); } }
+            }
+            Check("예시문 특수문자 없음", odd == 0, string.Join(" ", oddList.Distinct().Take(10)));
+            Check("예시문 상·중·하 3문장", three == Bank.Items.Count, three + "/" + Bank.Items.Count);
+            foreach (var g in Bank.Items.GroupBy(b => b.Area + (b.Area == "교과" ? ":" + b.Subject + ":" + b.Band : "")).OrderBy(g => g.Key))
+                log.AppendLine("      " + g.Key + " " + g.Count() + "개");
+        }
+
+        /* ---------- 가짜 나이스 창으로 옮기기 시험 ---------- */
+
+        class FakeNeis : Form
+        {
+            public TextBox[] Boxes = new TextBox[4];
+            public FakeNeis()
+            {
+                Text = "가짜 나이스 입력 화면 (자체 시험)";
+                TopMost = true;
+                StartPosition = FormStartPosition.Manual;
+                Location = new Point(Ui.S(60), Ui.S(60));
+                ClientSize = new Size(Ui.S(520), Ui.S(360));
+                Font = Ui.F(10f);
+                for (int i = 0; i < 4; i++)
+                {
+                    var tb = new TextBox
+                    {
+                        Multiline = true, AcceptsTab = false, AcceptsReturn = false, Text = "OLD",
+                        Location = new Point(Ui.S(20), Ui.S(20 + i * 80)), Size = new Size(Ui.S(480), Ui.S(64)), TabIndex = i,
+                    };
+                    tb.KeyDown += (s, e) => { if (e.Control && e.KeyCode == Keys.A) { ((TextBox)s).SelectAll(); e.SuppressKeyPress = true; } };
+                    Boxes[i] = tb;
+                    Controls.Add(tb);
+                }
+            }
+            public Point Center(int i)
+            {
+                var b = Boxes[i];
+                return b.PointToScreen(new Point(b.Width / 2, b.Height / 2));
+            }
+            public void Reset() { foreach (var b in Boxes) b.Text = "OLD"; }
+        }
+
+        static void Automation()
+        {
+            var data = new AppData();
+            data.EnsureDefaults();
+            data.Settings.NeisDelayMs = 200;
+            data.Settings.NeisMoveKeys = "{TAB}";
+            data.Settings.NeisClearFirst = true;
+            data.Settings.NeisSkipEmpty = true;
+            data.Settings.NeisHotkey = "F9";
+            data.Settings.NeisHotkeyMove = true;
+            string[] names = { "가나", "다라", "마바", "사아" };
+            string[] texts = { "첫째 학생은 책을 즐겨 읽음.", "", "셋째 학생은 친구를 잘 도움.\r\n발표가 또렷함.", "넷째 학생은 \"과학\" 실험에 열중함." };
+            for (int i = 0; i < 4; i++)
+            {
+                var s = new Student { Id = "s" + i, No = i + 1, Name = names[i] };
+                data.Students.Add(s);
+                data.Set("종합", s.Id, texts[i]);
+            }
+            string expect3 = "셋째 학생은 친구를 잘 도움. 발표가 또렷함.";
+
+            var fake = new FakeNeis();
+            var neis = new NeisForm(data, "종합", null) { AllowOwnTarget = true, StartPosition = FormStartPosition.Manual, Location = new Point(Ui.S(620), Ui.S(60)) };
+            string clipBefore = "자체시험-클립보드-" + DateTime.Now.Ticks;
+            NeisSender.SetClipboard(clipBefore);
+
+            var steps = new Queue<KeyValuePair<int, Action>>();
+            Action<int, Action> step = (ms, a) => steps.Enqueue(new KeyValuePair<int, Action>(ms, a));
+            bool autoDone = false;
+            neis.RunFinished += n => { autoDone = true; };
+
+            // 1) 자동 모드: 시작 → 첫 칸 클릭 → 끝날 때까지 기다림
+            step(600, () => neis.Arm(0));
+            step(500, () => { var p = fake.Center(0); Native.Click(p.X, p.Y); });
+            step(0, null); // 대기 표시
+            // 2) 검사 + 단축키 모드
+            Action checkAuto = () =>
+            {
+                Check("자동: 1번 칸", fake.Boxes[0].Text == texts[0], "[" + fake.Boxes[0].Text + "]");
+                Check("자동: 빈 학생은 건너뜀(기존 내용 유지)", fake.Boxes[1].Text == "OLD", "[" + fake.Boxes[1].Text + "]");
+                Check("자동: 3번 칸(줄바꿈 정리)", fake.Boxes[2].Text == expect3, "[" + fake.Boxes[2].Text + "]");
+                Check("자동: 4번 칸", fake.Boxes[3].Text == texts[3], "[" + fake.Boxes[3].Text + "]");
+                Check("자동: 처리 인원", neis.LastResult == 4, neis.LastResult.ToString());
+            };
+
+            var timer = new Timer { Interval = 100 };
+            int phase = 0, wait = 800, guard = 0;
+            var hot = new Queue<KeyValuePair<int, Action>>();
+            hot.Enqueue(new KeyValuePair<int, Action>(400, () => { fake.Reset(); var p = fake.Center(0); Native.Click(p.X, p.Y); }));
+            hot.Enqueue(new KeyValuePair<int, Action>(500, () => neis.ToggleHotkey()));
+            hot.Enqueue(new KeyValuePair<int, Action>(400, () => { var p = fake.Center(0); Native.Click(p.X, p.Y); }));
+            for (int i = 0; i < 3; i++) hot.Enqueue(new KeyValuePair<int, Action>(900, () => Native.Press(Keys.F9, false, false, false)));
+            hot.Enqueue(new KeyValuePair<int, Action>(1200, () =>
+            {
+                Check("단축키: 1번 칸", fake.Boxes[0].Text == texts[0], "[" + fake.Boxes[0].Text + "]");
+                Check("단축키: 빈 학생 건너뜀", fake.Boxes[1].Text == "OLD", "[" + fake.Boxes[1].Text + "]");
+                Check("단축키: 3번 칸", fake.Boxes[2].Text == expect3, "[" + fake.Boxes[2].Text + "]");
+                Check("단축키: 4번 칸은 아직 그대로", fake.Boxes[3].Text == "OLD", "[" + fake.Boxes[3].Text + "]");
+                neis.ToggleHotkey();
+            }));
+            hot.Enqueue(new KeyValuePair<int, Action>(600, () =>
+            {
+                Check("클립보드 원래대로 복구", NeisSender.GetClipboardText() == clipBefore);
+                Application.ExitThread();
+            }));
+
+            timer.Tick += (s, e) =>
+            {
+                guard += timer.Interval;
+                if (guard > 60000) { Check("시험 시간 초과", false, "phase " + phase); Application.ExitThread(); return; }
+                if (wait > 0) { wait -= timer.Interval; return; }
+                if (phase == 0)
+                {
+                    if (steps.Count == 0) return;
+                    var st = steps.Peek();
+                    if (st.Value == null) { if (!autoDone) return; steps.Dequeue(); wait = 600; phase = 1; return; }
+                    steps.Dequeue(); st.Value(); wait = st.Key;
+                    if (steps.Count > 0) wait = steps.Peek().Key;
+                }
+                else if (phase == 1) { checkAuto(); phase = 2; }
+                else if (hot.Count > 0)
+                {
+                    var st = hot.Dequeue(); st.Value(); wait = hot.Count > 0 ? hot.Peek().Key : 0;
+                }
+            };
+            fake.Shown += (s, e) => { neis.Show(); timer.Start(); };
+            Application.Run(fake);
+            timer.Stop();
+            try { neis.Close(); } catch { }
+        }
+    }
+}

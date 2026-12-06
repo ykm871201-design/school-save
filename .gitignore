@@ -1,0 +1,8 @@
+# 이 폴더에는 스쿨마스터 프로그램과 학생 자료가 있으므로
+# 우리반 생기부 도우미 소스만 저장소에 넣습니다.
+/*
+!/.gitignore
+!/saenggibu-helper/
+/saenggibu-helper/dist/
+*.broken_*
+data.json
