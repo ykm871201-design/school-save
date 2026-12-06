@@ -66,7 +66,7 @@ namespace Saenggibu
                         main.BeginInvoke(new Action(() => main.OpenStudentsPublic()));
                     }
                 };
-                // 화면 확인용: /open=neis|assess|students|check|settings
+                // 화면 확인용: /open=neis|assess|autofill|ai|students|check|settings
                 string open = args.Where(a => a.StartsWith("/open=", StringComparison.OrdinalIgnoreCase)).Select(a => a.Substring(6)).FirstOrDefault();
                 if (open != null) main.Shown += (s, e) => main.BeginInvoke(new Action(() => main.OpenByName(open)));
                 Application.Run(main);

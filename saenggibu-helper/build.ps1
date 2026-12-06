@@ -16,7 +16,7 @@ $icon = Join-Path $root 'assets\app.ico'
 $iconArg = @()
 if (Test-Path $icon) { $iconArg = @("/win32icon:$icon") }
 
-$refs = @('System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll', "$fw\System.Web.Extensions.dll") | ForEach-Object { "/r:$_" }
+$refs = @('System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll', 'System.Xml.dll', 'System.IO.Compression.dll', "$fw\System.Web.Extensions.dll") | ForEach-Object { "/r:$_" }
 $src = Get-ChildItem (Join-Path $root 'src') -Filter *.cs | ForEach-Object { $_.FullName }
 $exe = Join-Path $app 'SaenggibuHelper.exe'
 

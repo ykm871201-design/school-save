@@ -113,6 +113,7 @@ namespace Saenggibu
             tool("교과 자동 배치", (s, e) => OpenAutoFill());
             tool("수행평가", (s, e) => OpenAssess());
             tool("점검", (s, e) => OpenCheck());
+            tool("AI 다듬기", (s, e) => OpenAi());
             tr.Controls.Add(Divider(24));
             var bNeis = Ui.Btn("나이스로 옮기기", (s, e) => OpenNeis(), BtnKind.Primary, 36);
             bNeis.Margin = new Padding(0, 0, Ui.S(4), 0);
@@ -128,12 +129,16 @@ namespace Saenggibu
             tr.Controls.Add(bMore);
             top.Controls.Add(tl);
             top.Controls.Add(tr);
-            // 창이 좁으면 덜 중요한 것부터 숨김
-            top.Resize += (s, e) =>
+            // 창이 좁으면 덜 중요한 것부터 숨김 (반 정보 → 프로그램 이름)
+            Func<Control, int> W = c => c.Width + c.Margin.Horizontal;
+            fitTop = () =>
             {
-                lbClass.Visible = top.Width >= Ui.S(1200);
-                lbTitle.Visible = top.Width >= Ui.S(1080);
+                int all = tl.Padding.Horizontal + tl.Controls.Cast<Control>().Sum(W);
+                int avail = top.Width - tr.Width - Ui.S(16);
+                lbClass.Visible = all <= avail;
+                lbTitle.Visible = all - W(lbClass) <= avail;
             };
+            top.Resize += (s, e) => fitTop();
 
             // ── 왼쪽: 학생 목록
             var left = new Card();
@@ -331,7 +336,7 @@ namespace Saenggibu
             layoutPanes = () => LayoutPanes(split1, split2);
         }
 
-        Action layoutPanes;
+        Action layoutPanes, fitTop;
         /// 화면 캡처 시험처럼 Shown 없이 그릴 때 쓰는 배치
         public void LayoutForShot() { if (layoutPanes != null) layoutPanes(); }
 
@@ -440,6 +445,7 @@ namespace Saenggibu
             loading = true;
             var info = Data.Info;
             lbClass.Text = info.Year + "학년도 " + info.Grade + "학년 " + info.ClassNo + "반" + (string.IsNullOrEmpty(info.School) ? "" : " · " + info.School);
+            if (fitTop != null) fitTop();
             items = Items.Build(Data);
             string key = keepKey ?? (CurItem != null ? CurItem.Key : null);
             cbItem.Items.Clear();
@@ -772,6 +778,7 @@ namespace Saenggibu
                 case "neis": OpenNeis(); break;
                 case "assess": OpenAssess(); break;
                 case "autofill": OpenAutoFill(); break;
+                case "ai": OpenAi(); break;
                 case "students": OpenStudents(); break;
                 case "check": OpenCheck(); break;
                 case "settings": OpenSettings(); break;
@@ -809,6 +816,17 @@ namespace Saenggibu
                 f.ShowDialog(this);
                 SaveNow();
                 OnItemChanged();
+            }
+        }
+
+        void OpenAi()
+        {
+            Commit();
+            if (Data.Students.Count == 0) { MessageBox.Show(this, "먼저 학생 명부를 입력하세요.", "AI 다듬기"); return; }
+            using (var f = new AiForm(Data, CurItem))
+            {
+                f.ShowDialog(this);
+                if (f.Changed) { SaveNow(); OnItemChanged(); }
             }
         }
 
