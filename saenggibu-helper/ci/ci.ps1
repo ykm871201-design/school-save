@@ -44,7 +44,7 @@ if ($p.ExitCode -ne 0) { throw "자체 시험 실패 (종료 코드 $($p.ExitCod
 $inst = Join-Path $tmp 'sh_install\SaenggibuHelper'
 $setupLog = Join-Path ([IO.Path]::GetTempPath()) 'SaenggibuHelper_setup.log'
 if (Test-Path $setupLog) { Remove-Item $setupLog -Force }
-function Show-SetupLog { if (Test-Path $setupLog) { Get-Content $setupLog -Encoding UTF8 | ForEach-Object { Write-Host "  설치 기록: $_" } } }
+function Show-SetupLog { if (Test-Path $setupLog) { Get-Content $setupLog -Encoding UTF8 | ForEach-Object { Write-Host "  설치 기록: $_" }; Remove-Item $setupLog -Force } }
 $p = Start-Process -FilePath $setup.FullName -ArgumentList @('/silent', "/dir=`"$inst`"") -Wait -PassThru
 Show-SetupLog
 if ($p.ExitCode -ne 0) { throw "설치 시험 실패 (종료 코드 $($p.ExitCode))" }
