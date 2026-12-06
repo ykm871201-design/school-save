@@ -232,7 +232,7 @@ namespace Saenggibu
             AutoFillSetting set;
             data.AutoFills.TryGetValue(CurItem.Key, out set);
             var list = new List<CatEntry>();
-            foreach (var b in Bank.For(CurItem, data).Where(b => !b.Mine))
+            foreach (var b in Bank.For(CurItem, data).Where(x => !x.Mine))
             {
                 string name = string.IsNullOrEmpty(b.Category) ? "기타" : b.Category;
                 bool unit = Bank.IsUnit(b);
