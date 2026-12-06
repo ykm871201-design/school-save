@@ -123,6 +123,17 @@ namespace Saenggibu
                 f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
                 bmp.Save(file, System.Drawing.Imaging.ImageFormat.Png);
             }
+            try
+            {
+                // 화면에 실제로 보이는 그대로 (직접 그리는 컨트롤까지). 화면이 없는 환경이면 생략
+                f.Activate(); f.Refresh(); Application.DoEvents();
+                using (var bmp = new Bitmap(f.Width, f.Height))
+                {
+                    using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(f.Location, Point.Empty, f.Size);
+                    bmp.Save(Path.ChangeExtension(file, null) + "_screen.png", System.Drawing.Imaging.ImageFormat.Png);
+                }
+            }
+            catch (Exception ex) { log.AppendLine("      화면 복사 생략: " + ex.Message); }
         }
 
         static void Shots(string dir)
@@ -161,6 +172,33 @@ namespace Saenggibu
                     p.Close();
                 }
                 f.Close();
+            }
+
+            // 메인 화면: 가짜 문장을 몇 명에게 넣고 그려 봄 (NoSave라 파일에 저장하지 않음)
+            string[] sample = {
+                "'대화와 공감' 단원에서 친구의 고민을 듣고 상대의 마음을 헤아리는 말로 대답하는 역할극을 실감 나게 펼침. 공감하며 듣는 방법을 정리한 뒤 모둠 대화에서 꾸준히 사용함. 글을 요약하는 활동에서 중심 문장을 찾는 힘은 다소 부족하나, 핵심 낱말에 밑줄을 긋는 습관을 들이며 점차 나아지는 모습을 보임.",
+                "시에 쓰인 비유 표현을 찾아 그 효과를 설명하고, 인물의 마음을 자신의 경험과 이어 깊이 있게 감상함. 모둠 토의에서 근거를 들어 자신의 생각을 분명하게 말함.",
+            };
+            for (int i = 0; i < 14; i++)
+            {
+                if (i == 8 || i == 12) continue;
+                data.Set("교과|국어|1", data.Students[i].Id, sample[i == 0 ? 0 : 1] + (i == 5 ? " " + sample[0] + " " + sample[0] : ""));
+            }
+            using (var m = new MainForm(data))
+            {
+                m.NoSave = true;
+                m.StartPosition = FormStartPosition.Manual;
+                m.Location = new Point(0, 0);
+                m.WindowState = FormWindowState.Normal;
+                m.ClientSize = new Size(Ui.S(1280), Ui.S(780));
+                m.ReloadAll("교과|국어|1");
+                m.Show();
+                m.LayoutForShot();
+                Application.DoEvents();
+                string c = Path.Combine(dir, "main.png");
+                Snap(m, c);
+                Check("메인 화면 캡처", File.Exists(c));
+                m.Close();
             }
         }
 

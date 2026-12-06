@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -13,19 +14,24 @@ namespace Saenggibu
     public class MainForm : Form
     {
         public AppData Data;
+        public bool NoSave;           // 화면 캡처 시험용: 파일에 저장하지 않음
         List<Item> items = new List<Item>();
         List<Student> students = new List<Student>();
         int cur = -1;                 // 현재 학생 인덱스
         bool loading;
 
         ComboBox cbItem;
-        Label lbClass, lbStudent, lbCount, lbWarn, lbSave;
-        ListView lvStudents;
+        Label lbStudent, lbCount, lbLimit, lbBytes, lbSave, lbDot, lbProgress, lbTitle;
+        Chip lbClass, chipItem, lbWarn;
+        Panel warnWrap;
+        Card edFrame;
+        Meter meter;
+        StudentList lvStudents;
         TextBox editor;
         // 예시문
         ComboBox cbCat;
         TextBox tbSearch;
-        RadioButton rbAll, rbL0, rbL1, rbL2;
+        Segmented segLevel;
         DataGridView bank;
         Label lbBankInfo;
         Timer saveTimer;
@@ -54,169 +60,367 @@ namespace Saenggibu
         }
 
         /* ======================= 화면 구성 ======================= */
+        // 상단 도구줄 56 | 본문 여백 16, 카드 사이 16 (나누는 선을 끌어 폭 조절)
+        // 학생 240 | 편집 (남는 폭) | 예시문 400
+
+        static FlowLayoutPanel Flow(DockStyle dock, Padding pad)
+        {
+            var p = new FlowLayoutPanel { Dock = dock, WrapContents = false, Padding = pad, BackColor = Color.Transparent, Margin = Padding.Empty };
+            if (dock != DockStyle.Fill) { p.AutoSize = true; p.AutoSizeMode = AutoSizeMode.GrowAndShrink; }
+            p.ControlAdded += (s, e) => e.Control.Anchor = AnchorStyles.Left;   // 줄 안에서 세로 가운데
+            return p;
+        }
+
+        static Panel Divider(int height)
+        {
+            return new Panel { Width = 1, Height = Ui.S(height), BackColor = Ui.Line, Margin = new Padding(Ui.S(8), 0, Ui.S(8), 0) };
+        }
+
+        static Label Cap(string text, float size, bool bold, Color color, ContentAlignment align, DockStyle dock)
+        {
+            return new Label { Text = text, AutoSize = false, Dock = dock, TextAlign = align, Font = bold ? Ui.FB(size) : Ui.F(size), ForeColor = color, BackColor = Color.Transparent };
+        }
 
         void BuildUi()
         {
-            // 위쪽 도구줄
-            var top = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true,
-                BackColor = Ui.Dark, Padding = new Padding(Ui.S(8), Ui.S(6), Ui.S(8), Ui.S(6)),
-            };
-            var title = Ui.Lbl("우리반 생기부 도우미", 12f, true, Color.White);
-            title.Margin = new Padding(Ui.S(2), Ui.S(7), Ui.S(14), 0);
-            lbClass = Ui.Lbl("", 9.5f, false, Color.FromArgb(190, 214, 204));
-            lbClass.Margin = new Padding(0, Ui.S(10), Ui.S(14), 0);
-            var lbItem = Ui.Lbl("항목", 10f, true, Color.White);
-            lbItem.Margin = new Padding(Ui.S(4), Ui.S(9), Ui.S(4), 0);
-            cbItem = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Ui.S(270), Font = Ui.F(11f), Margin = new Padding(Ui.S(2), Ui.S(5), Ui.S(10), Ui.S(3)), MaxDropDownItems = 30 };
+            var tip = new ToolTip();
+
+            // ── 위쪽 도구줄: [지금 어디] ····· [작성 도구] | [나이스로 옮기기] [설정] [⋯]
+            var top = new Strip { Dock = DockStyle.Top, Height = Ui.S(56) };
+            int barPad = (Ui.S(56) - Ui.S(36)) / 2;
+            var tl = Flow(DockStyle.Left, new Padding(Ui.S(12), barPad, 0, 0));
+            var tr = Flow(DockStyle.Right, new Padding(0, barPad, Ui.S(12), 0));
+
+            var logo = new Chip { Text = "생", AutoSize = false, Size = new Size(Ui.S(28), Ui.S(28)), Fill = Ui.Accent, ForeColor = Color.White, Font = Ui.FB(10f), Radius = 8, Center = true, Padding = Padding.Empty };
+            lbTitle = Ui.Lbl("생기부 도우미", 11.5f, true);
+            lbTitle.Margin = new Padding(Ui.S(4), 0, Ui.S(8), 0);
+            lbClass = new Chip { Radius = 12, Padding = new Padding(Ui.S(10), Ui.S(4), Ui.S(10), Ui.S(4)) };
+            var lbItem = Ui.Lbl("항목", 10f, false, Ui.Muted);
+            lbItem.Margin = new Padding(0, 0, Ui.S(4), 0);
+            cbItem = Combo.Make(250, 10.5f, 36);
+            cbItem.BackColor = Ui.Field;
             cbItem.SelectedIndexChanged += (s, e) => { if (!loading) { Commit(); OnItemChanged(); } };
+            tl.Controls.AddRange(new Control[] { logo, lbTitle, lbClass, Divider(24), lbItem, cbItem });
 
-            top.Controls.Add(title);
-            top.Controls.Add(lbClass);
-            top.Controls.Add(lbItem);
-            top.Controls.Add(cbItem);
-            top.Controls.Add(Ui.Btn("학생 명부", (s, e) => OpenStudents()));
-            top.Controls.Add(Ui.Btn("교과 자동 배치", (s, e) => OpenAutoFill()));
-            top.Controls.Add(Ui.Btn("수행평가로 작성", (s, e) => OpenAssess()));
-            top.Controls.Add(Ui.Btn("나이스로 옮기기", (s, e) => OpenNeis(), true));
-            top.Controls.Add(Ui.Btn("점검", (s, e) => OpenCheck()));
-            top.Controls.Add(Ui.Btn("설정", (s, e) => OpenSettings()));
-            var bBackup = Ui.Btn("백업·불러오기 ▾", null);
-            bBackup.Click += (s, e) => BackupMenu().Show(bBackup, new Point(0, bBackup.Height));
-            top.Controls.Add(bBackup);
-            top.Controls.Add(Ui.Btn("업데이트 확인", (s, e) => OpenUpdate()));
-
-            // 왼쪽: 학생 목록
-            lvStudents = new ListView
+            Action<string, EventHandler> tool = (text, click) =>
             {
-                Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false,
-                Font = Ui.F(10.5f), BorderStyle = BorderStyle.None,
+                var b = Ui.Btn(text, click, BtnKind.Ghost, 36);
+                b.Font = Ui.F(10.5f);
+                b.Margin = new Padding(Ui.S(2), 0, Ui.S(2), 0);
+                tr.Controls.Add(b);
             };
-            lvStudents.Columns.Add("번호", Ui.S(46), HorizontalAlignment.Right);
-            lvStudents.Columns.Add("이름", Ui.S(84));
-            lvStudents.Columns.Add("글자", Ui.S(66), HorizontalAlignment.Right);
+            tool("학생 명부", (s, e) => OpenStudents());
+            tool("교과 자동 배치", (s, e) => OpenAutoFill());
+            tool("수행평가", (s, e) => OpenAssess());
+            tool("점검", (s, e) => OpenCheck());
+            tr.Controls.Add(Divider(24));
+            var bNeis = Ui.Btn("나이스로 옮기기", (s, e) => OpenNeis(), BtnKind.Primary, 36);
+            bNeis.Margin = new Padding(0, 0, Ui.S(4), 0);
+            tr.Controls.Add(bNeis);
+            var bSet = Ui.Btn("", (s, e) => OpenSettings(), BtnKind.Icon, 36);
+            bSet.Glyph = Glyph.Gear; bSet.Margin = new Padding(Ui.S(2), 0, 0, 0); bSet.AccessibleName = "설정";
+            tip.SetToolTip(bSet, "설정");
+            var bMore = Ui.Btn("", null, BtnKind.Icon, 36);
+            bMore.Glyph = Glyph.More; bMore.Margin = new Padding(Ui.S(2), 0, 0, 0); bMore.AccessibleName = "백업·불러오기, 업데이트 확인";
+            tip.SetToolTip(bMore, "백업·불러오기 · 업데이트 확인");
+            bMore.Click += (s, e) => MoreMenu().Show(bMore, new Point(bMore.Width - Ui.S(240), bMore.Height + Ui.S(4)));
+            tr.Controls.Add(bSet);
+            tr.Controls.Add(bMore);
+            top.Controls.Add(tl);
+            top.Controls.Add(tr);
+            // 창이 좁으면 덜 중요한 것부터 숨김
+            top.Resize += (s, e) =>
+            {
+                lbClass.Visible = top.Width >= Ui.S(1200);
+                lbTitle.Visible = top.Width >= Ui.S(1080);
+            };
+
+            // ── 왼쪽: 학생 목록
+            var left = new Card();
+            lvStudents = new StudentList { Dock = DockStyle.Fill };
             lvStudents.SelectedIndexChanged += (s, e) =>
             {
-                if (loading || lvStudents.SelectedIndices.Count == 0) return;
-                int i = lvStudents.SelectedIndices[0];
+                if (loading || lvStudents.SelectedIndex < 0) return;
+                int i = lvStudents.SelectedIndex;
                 if (i != cur) { Commit(); ShowStudent(i); }
             };
-            var leftPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Ui.S(6)) };
-            var leftHead = Ui.Lbl("학생 (빈칸 회색 · 초과 빨강)", 9f, false, Ui.Muted); leftHead.Dock = DockStyle.Top;
-            leftPanel.Controls.Add(lvStudents);
-            leftPanel.Controls.Add(leftHead);
+            var leftHead = new Strip { Dock = DockStyle.Top, Height = Ui.S(44) };
+            lbProgress = Cap("", 9f, false, Ui.Muted, ContentAlignment.MiddleRight, DockStyle.Right);
+            lbProgress.Width = Ui.S(130); lbProgress.Padding = new Padding(0, 0, Ui.S(8), 0);
+            var leftTitle = Cap("학생", 10.5f, true, Ui.Ink, ContentAlignment.MiddleLeft, DockStyle.Fill);
+            leftTitle.Padding = new Padding(Ui.S(8), 0, 0, 0);
+            leftHead.Controls.Add(leftTitle);
+            leftHead.Controls.Add(lbProgress);
+            var listWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, Ui.S(4), 0, 0), BackColor = Ui.Surface };
+            listWrap.Controls.Add(lvStudents);
+            left.Controls.Add(listWrap);
+            left.Controls.Add(leftHead);
+            left.Dock = DockStyle.Fill;
 
-            // 가운데: 편집
-            lbStudent = Ui.Lbl("", 15f, true, Ui.Ink); lbStudent.Dock = DockStyle.Top; lbStudent.Padding = new Padding(0, 0, 0, Ui.S(4));
+            // ── 가운데: 편집
+            var mid = new Card { Dock = DockStyle.Fill };
+            var head = new Panel { Dock = DockStyle.Top, Height = Ui.S(60), BackColor = Ui.Surface };
+            var hl = Flow(DockStyle.Fill, new Padding(Ui.S(12), Ui.S(14), 0, 0));
+            var hr = Flow(DockStyle.Right, new Padding(0, Ui.S(14), Ui.S(12), 0));
+            lbStudent = Ui.Lbl("", 15f, true, Ui.Ink);
+            lbStudent.Margin = new Padding(Ui.S(4), 0, Ui.S(8), 0);
+            chipItem = new Chip { Fill = Ui.AccentSoft, ForeColor = Ui.AccentInk, Font = Ui.FB(9f) };
+            hl.Controls.Add(lbStudent);
+            hl.Controls.Add(chipItem);
+            var bPrev = Ui.Btn("이전", (s, e) => Go(-1), BtnKind.Secondary, 32);
+            bPrev.Glyph = Glyph.Left; bPrev.Hint = "F2";
+            var bNext = Ui.Btn("다음", (s, e) => Go(1), BtnKind.Secondary, 32);
+            bNext.Glyph = Glyph.Right; bNext.Hint = "F3";
+            bNext.Margin = new Padding(Ui.S(4), Ui.S(4), 0, Ui.S(4));
+            hr.Controls.Add(bPrev);
+            hr.Controls.Add(bNext);
+            head.Controls.Add(hl);
+            head.Controls.Add(hr);
+
             editor = new TextBox
             {
                 Dock = DockStyle.Fill, Multiline = true, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true, AcceptsTab = false,
-                Font = Ui.F(Data.Settings.FontSize), BorderStyle = BorderStyle.FixedSingle, HideSelection = false,
+                Font = Ui.F(Data.Settings.FontSize), BorderStyle = BorderStyle.None, HideSelection = false, BackColor = Ui.Surface, ForeColor = Ui.Ink,
             };
-            editor.TextChanged += (s, e) => { if (loading) return; dirty = true; UpdateCount(); saveTimer.Stop(); saveTimer.Start(); lbSave.Text = "입력 중…"; };
+            editor.TextChanged += (s, e) => { if (loading) return; dirty = true; UpdateCount(); saveTimer.Stop(); saveTimer.Start(); SetSaved("입력 중…", Ui.Muted); };
+            edFrame = new Card { Dock = DockStyle.Fill, Radius = 10, Border = Ui.LineStrong, Padding = new Padding(Ui.S(16), Ui.S(12), Ui.S(4), Ui.S(12)) };
+            edFrame.Controls.Add(editor);
+            editor.GotFocus += (s, e) => { edFrame.Border = Ui.Accent; edFrame.Invalidate(); };
+            editor.LostFocus += (s, e) => { edFrame.Border = Ui.LineStrong; edFrame.Invalidate(); };
+            var edWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Ui.S(16), 0, Ui.S(16), 0), BackColor = Ui.Surface };
+            edWrap.Controls.Add(edFrame);
 
-            lbCount = Ui.Lbl("", 11f, true); lbCount.Margin = new Padding(Ui.S(3), Ui.S(8), Ui.S(10), 0);
-            lbSave = Ui.Lbl("", 9f, false, Ui.Muted); lbSave.Margin = new Padding(Ui.S(3), Ui.S(10), Ui.S(3), 0);
-            var countRow = Ui.Row(lbCount, lbSave);
-            countRow.Dock = DockStyle.Bottom;
-            lbWarn = new Label { Dock = DockStyle.Bottom, AutoSize = false, Height = Ui.S(42), ForeColor = Ui.Warn, Font = Ui.F(9.5f) };
-            var navRow = Ui.Row(
-                Ui.Btn("◀ 이전 (F2)", (s, e) => Go(-1)),
-                Ui.Btn("다음 (F3) ▶", (s, e) => Go(1)),
-                Ui.Btn("특수문자·띄어쓰기 정리", (s, e) => CleanCurrent()),
-                Ui.Btn("복사", (s, e) => { Commit(); NeisSender.SetClipboard(editor.Text); lbSave.Text = "복사했습니다."; }),
-                Ui.Btn("모두 지우기", (s, e) => { if (editor.TextLength > 0 && Confirm("이 학생의 내용을 모두 지울까요?")) { editor.SelectAll(); editor.Paste(""); } }),
-                Ui.Btn("내 문장으로 저장", (s, e) => SaveMine()));
-            navRow.Dock = DockStyle.Bottom;
+            // 경고 띠: 경고가 있을 때만 보임
+            lbWarn = new Chip { AutoSize = false, Dock = DockStyle.Fill, Radius = 8, Font = Ui.F(10f), Padding = new Padding(Ui.S(12), Ui.S(8), Ui.S(12), Ui.S(8)) };
+            warnWrap = new Panel { Dock = DockStyle.Bottom, Padding = new Padding(Ui.S(16), Ui.S(12), Ui.S(16), 0), BackColor = Ui.Surface, Visible = false };
+            warnWrap.Controls.Add(lbWarn);
+            warnWrap.Resize += (s, e) => FitWarn();
 
-            var mid = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Ui.S(10), Ui.S(8), Ui.S(10), Ui.S(6)), BackColor = Ui.Surface };
-            mid.Controls.Add(editor);
-            mid.Controls.Add(lbStudent);
-            mid.Controls.Add(lbWarn);
-            mid.Controls.Add(countRow);
-            mid.Controls.Add(navRow);
+            // 편집 도구: 자주 쓰는 것은 글자 버튼, 지우기는 오른쪽 끝 빨간 글자
+            var acts = new Panel { Dock = DockStyle.Bottom, Height = Ui.S(48), BackColor = Ui.Surface };
+            var al = Flow(DockStyle.Fill, new Padding(Ui.S(8), Ui.S(8), 0, 0));
+            var ar = Flow(DockStyle.Right, new Padding(0, Ui.S(8), Ui.S(8), 0));
+            foreach (var b in new[] {
+                Ui.Btn("특수문자·띄어쓰기 정리", (s, e) => CleanCurrent(), BtnKind.Ghost, 32),
+                Ui.Btn("복사", (s, e) => { Commit(); NeisSender.SetClipboard(editor.Text); lbSave.Text = "복사했습니다."; }, BtnKind.Ghost, 32),
+                Ui.Btn("내 문장으로 저장", (s, e) => SaveMine(), BtnKind.Ghost, 32) })
+            {
+                b.Margin = new Padding(Ui.S(2), 0, Ui.S(2), 0);
+                al.Controls.Add(b);
+            }
+            ar.Controls.Add(Ui.Btn("모두 지우기", (s, e) => { if (editor.TextLength > 0 && Confirm("이 학생의 내용을 모두 지울까요?")) { editor.SelectAll(); editor.Paste(""); } }, BtnKind.Danger, 32));
+            acts.Controls.Add(al);
+            acts.Controls.Add(ar);
 
-            // 오른쪽: 예시문
-            cbCat = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Ui.S(170), MaxDropDownItems = 30 };
-            cbCat.SelectedIndexChanged += (s, e) => { if (!loading) FillBank(); };
-            tbSearch = new TextBox { Width = Ui.S(150) };
+            // 상태줄: 글자수 + 막대 + 바이트 ······ ● 저장됨
+            var foot = new Strip { Dock = DockStyle.Bottom, Height = Ui.S(48), LineBottom = false, LineTop = true };
+            var fl = Flow(DockStyle.Fill, new Padding(Ui.S(14), 0, 0, 0));
+            var fr = Flow(DockStyle.Right, new Padding(0, 0, Ui.S(14), 0));
+            lbCount = Ui.Lbl("", 10.5f, true);
+            lbCount.Margin = new Padding(Ui.S(2), 0, 0, 0);
+            lbLimit = Ui.Lbl("", 10f, false, Ui.Muted);
+            lbLimit.Margin = new Padding(Ui.S(2), 0, Ui.S(12), 0);
+            meter = new Meter { Margin = new Padding(0, 0, Ui.S(12), 0) };
+            lbBytes = Ui.Lbl("", 9f, false, Ui.Muted);
+            lbBytes.Margin = Padding.Empty;
+            fl.Controls.AddRange(new Control[] { lbCount, lbLimit, meter, lbBytes });
+            lbDot = Ui.Lbl("●", 7f, false, Ui.Good);
+            lbDot.Margin = new Padding(0, 0, Ui.S(2), 0);
+            lbSave = Ui.Lbl("", 9f, false, Ui.Muted);
+            lbSave.Margin = Padding.Empty;
+            fr.Controls.Add(lbDot);
+            fr.Controls.Add(lbSave);
+            foot.Controls.Add(fl);
+            foot.Controls.Add(fr);
+            // 상태줄 안 줄 높이를 띠 높이에 맞춰 세로 가운데로
+            foot.Resize += (s, e) => { int h = foot.Height; fl.Padding = new Padding(Ui.S(14), (h - lbCount.PreferredHeight) / 2, 0, 0); fr.Padding = new Padding(0, (h - lbSave.PreferredHeight) / 2, Ui.S(14), 0); };
+
+            mid.Controls.Add(edWrap);
+            mid.Controls.Add(head);
+            mid.Controls.Add(warnWrap);
+            mid.Controls.Add(acts);
+            mid.Controls.Add(foot);
+
+            // ── 오른쪽: 예시문
+            var right = new Card { Dock = DockStyle.Fill };
+            var rh = new Strip { Dock = DockStyle.Top, Height = Ui.S(140), Padding = new Padding(Ui.S(8), Ui.S(6), Ui.S(8), Ui.S(12)) };
+            var r1 = new Panel { Dock = DockStyle.Top, Height = Ui.S(30), BackColor = Ui.Surface };
+            r1.Controls.Add(Cap("예시문", 10.5f, true, Ui.Ink, ContentAlignment.MiddleLeft, DockStyle.Fill));
+            var hint = Cap("두 번 클릭하면 끝에 붙어요", 9f, false, Ui.Muted, ContentAlignment.MiddleRight, DockStyle.Right);
+            hint.Width = Ui.S(200);
+            r1.Controls.Add(hint);
+            tbSearch = new TextBox();
+            Ui.Cue(tbSearch, "예시문 찾기  (Ctrl+F)");
             tbSearch.TextChanged += (s, e) => FillBank();
-            rbAll = Rb("전체", true); rbL0 = Rb("상", false); rbL1 = Rb("중", false); rbL2 = Rb("하", false);
-            var r1 = Ui.Row(Ui.Lbl("분류"), cbCat, Ui.Lbl("찾기"), tbSearch);
-            var r2 = Ui.Row(Ui.Lbl("수준"), rbAll, rbL0, rbL1, rbL2);
-            lbBankInfo = Ui.Lbl("두 번 클릭(또는 Enter)하면 문장 끝에 붙습니다.", 9f, false, Ui.Muted);
-            lbBankInfo.Dock = DockStyle.Bottom;
+            var search = new FieldBox(tbSearch, true) { Dock = DockStyle.Top };
+            cbCat = Combo.Make(170, 10f, 34);
+            cbCat.Dock = DockStyle.Fill;
+            cbCat.SelectedIndexChanged += (s, e) => { if (!loading) FillBank(); };
+            segLevel = new Segmented("전체", "상", "중", "하") { Dock = DockStyle.Right };
+            segLevel.Changed += (s, e) => FillBank();
+            var r3 = new Panel { Dock = DockStyle.Top, Height = Ui.S(34), BackColor = Ui.Surface };
+            r3.Controls.Add(cbCat);
+            r3.Controls.Add(new Panel { Dock = DockStyle.Right, Width = Ui.S(8), BackColor = Ui.Surface });
+            r3.Controls.Add(segLevel);
+            rh.Controls.Add(r3);
+            rh.Controls.Add(new Panel { Dock = DockStyle.Top, Height = Ui.S(8), BackColor = Ui.Surface });
+            rh.Controls.Add(search);
+            rh.Controls.Add(new Panel { Dock = DockStyle.Top, Height = Ui.S(6), BackColor = Ui.Surface });
+            rh.Controls.Add(r1);
 
             bank = new DataGridView
             {
-                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
                 Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
-                RowHeadersVisible = false, ColumnHeadersVisible = true, SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false,
-                BackgroundColor = Ui.Surface, BorderStyle = BorderStyle.None, CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
-                AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells, GridColor = Ui.Line,
+                RowHeadersVisible = false, ColumnHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false,
+                BackgroundColor = Ui.Surface, BorderStyle = BorderStyle.None, CellBorderStyle = DataGridViewCellBorderStyle.None,
+                AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.None, GridColor = Ui.Line,
             };
             bank.Columns.Add("topic", "주제");
             bank.Columns.Add("lv", "수준");
             bank.Columns.Add("text", "문장");
-            bank.Columns[0].Width = Ui.S(92);
-            bank.Columns[1].Width = Ui.S(42);
+            bank.Columns[0].Visible = false;
+            bank.Columns[1].Visible = false;
             bank.Columns[2].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
             bank.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-            bank.DefaultCellStyle.Font = Ui.F(9.5f);
+            bank.DefaultCellStyle.Font = Ui.F(10.5f);
+            bank.DefaultCellStyle.ForeColor = Ui.Ink;
             bank.DefaultCellStyle.SelectionBackColor = Ui.AccentSoft;
             bank.DefaultCellStyle.SelectionForeColor = Ui.Ink;
-            bank.Columns[0].DefaultCellStyle.ForeColor = Ui.Muted;
-            bank.Columns[1].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            // 위쪽 36은 수준 배지와 주제 자리
+            bank.DefaultCellStyle.Padding = new Padding(Ui.S(14), Ui.S(36), Ui.S(14), Ui.S(12));
+            bank.CellPainting += PaintBankCell;
+            bank.Resize += (s, e) => SizeBankRows(false);
             bank.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) InsertBank(e.RowIndex); };
             bank.KeyDown += (s, e) =>
             {
                 if (e.KeyCode == Keys.Enter && bank.CurrentRow != null) { InsertBank(bank.CurrentRow.Index); e.Handled = true; }
             };
-            var cm = new ContextMenuStrip();
+            var cm = new ContextMenuStrip { Font = Ui.F(10f) };
             cm.Items.Add("문장 끝에 넣기", null, (s, e) => { if (bank.CurrentRow != null) InsertBank(bank.CurrentRow.Index); });
             cm.Items.Add("복사", null, (s, e) => { if (bank.CurrentRow != null) NeisSender.SetClipboard(bankRows[bank.CurrentRow.Index].Text); });
             cm.Items.Add("내 문장 삭제", null, (s, e) => DeleteMine());
             bank.ContextMenuStrip = cm;
             bank.CellMouseDown += (s, e) => { if (e.Button == MouseButtons.Right && e.RowIndex >= 0) bank.CurrentCell = bank.Rows[e.RowIndex].Cells[2]; };
 
-            var right = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Ui.S(6)) };
-            var bankTitle = Ui.Lbl("예시문", 11f, true); bankTitle.Dock = DockStyle.Top;
+            var infoBar = new Strip { Dock = DockStyle.Bottom, Height = Ui.S(36), LineBottom = false, LineTop = true };
+            lbBankInfo = Cap("", 9f, false, Ui.Muted, ContentAlignment.MiddleLeft, DockStyle.Fill);
+            lbBankInfo.Padding = new Padding(Ui.S(8), 0, Ui.S(8), 0);
+            lbBankInfo.AutoEllipsis = true;
+            infoBar.Controls.Add(lbBankInfo);
             right.Controls.Add(bank);
-            right.Controls.Add(r2);
-            right.Controls.Add(r1);
-            right.Controls.Add(bankTitle);
-            right.Controls.Add(lbBankInfo);
+            right.Controls.Add(rh);
+            right.Controls.Add(infoBar);
 
-            var split2 = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel2, BackColor = Ui.Line, SplitterWidth = Ui.S(5) };
+            // ── 세 카드: 사이 16은 끌어서 폭을 바꿀 수 있는 나누는 선
+            var split2 = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel2, BackColor = Ui.Bg, SplitterWidth = Ui.S(16), TabStop = false };
             split2.Panel1.Controls.Add(mid);
             split2.Panel2.Controls.Add(right);
-            split2.Panel2.BackColor = Ui.Bg;
-            var split1 = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1, BackColor = Ui.Line, SplitterWidth = Ui.S(5) };
-            split1.Panel1.Controls.Add(leftPanel);
-            split1.Panel1.BackColor = Ui.Bg;
+            split2.Panel1.BackColor = Ui.Bg; split2.Panel2.BackColor = Ui.Bg;
+            var split1 = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1, BackColor = Ui.Bg, SplitterWidth = Ui.S(16), TabStop = false };
+            split1.Panel1.Controls.Add(left);
             split1.Panel2.Controls.Add(split2);
+            split1.Panel1.BackColor = Ui.Bg; split1.Panel2.BackColor = Ui.Bg;
+            var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Ui.S(16)), BackColor = Ui.Bg };
+            body.Controls.Add(split1);
 
-            Controls.Add(split1);
+            Controls.Add(body);
             Controls.Add(top);
 
-            Shown += (s, e) =>
-            {
-                try
-                {
-                    split1.SplitterDistance = Ui.S(228);
-                    split2.SplitterDistance = Math.Max(Ui.S(300), split2.Width - Ui.S(470));
-                }
-                catch { }
-                editor.Focus();
-            };
+            SetSaved("1.5초마다 자동 저장", Ui.Good);
+            Shown += (s, e) => { LayoutPanes(split1, split2); editor.Focus(); };
+            layoutPanes = () => LayoutPanes(split1, split2);
         }
 
-        RadioButton Rb(string text, bool on)
+        Action layoutPanes;
+        /// 화면 캡처 시험처럼 Shown 없이 그릴 때 쓰는 배치
+        public void LayoutForShot() { if (layoutPanes != null) layoutPanes(); }
+
+        void LayoutPanes(SplitContainer split1, SplitContainer split2)
         {
-            var r = new RadioButton { Text = text, AutoSize = true, Checked = on, Margin = new Padding(Ui.S(3), Ui.S(6), Ui.S(3), 0) };
-            r.CheckedChanged += (s, e) => { if (r.Checked) FillBank(); };
-            return r;
+            try
+            {
+                split1.SplitterDistance = Ui.S(240);
+                split2.SplitterDistance = Math.Max(Ui.S(320), split2.Width - Ui.S(400) - split2.SplitterWidth);
+            }
+            catch { }
+        }
+
+        ContextMenuStrip MoreMenu()
+        {
+            var m = BackupMenu();
+            m.Items.Add(new ToolStripSeparator());
+            m.Items.Add("업데이트 확인…", null, (s, e) => OpenUpdate());
+            return m;
+        }
+
+        void SetSaved(string text, Color dot)
+        {
+            lbSave.Text = text;
+            lbDot.ForeColor = dot;
+        }
+
+        void FitWarn()
+        {
+            if (!warnWrap.Visible) return;
+            int w = warnWrap.Width - warnWrap.Padding.Horizontal - lbWarn.Padding.Horizontal;
+            if (w <= 0) return;
+            int h = TextRenderer.MeasureText(lbWarn.Text, lbWarn.Font, new Size(w, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
+            int want = h + lbWarn.Padding.Vertical + warnWrap.Padding.Vertical;
+            if (warnWrap.Height != want) warnWrap.Height = want;
+        }
+
+        int bankSizedWidth = -1;
+
+        /// 예시문 줄 높이를 문장 길이에 맞춤 (자동 줄 높이는 위쪽 여백을 정확히 계산하지 못해 직접 잼)
+        void SizeBankRows(bool force)
+        {
+            if (bank.Columns.Count < 3) return;
+            var pad = bank.DefaultCellStyle.Padding;
+            int w = bank.Columns[2].Width - pad.Horizontal;
+            if (w <= 0 || (!force && w == bankSizedWidth)) return;
+            bankSizedWidth = w;
+            var font = bank.DefaultCellStyle.Font;
+            var flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl;
+            for (int i = 0; i < bank.Rows.Count && i < bankRows.Count; i++)
+            {
+                int h = TextRenderer.MeasureText(bankRows[i].Text ?? "", font, new Size(w, 0), flags).Height + pad.Vertical;
+                if (bank.Rows[i].Height != h) bank.Rows[i].Height = h;
+            }
+        }
+
+        /// 예시문 한 줄: 위에 [상] 주제, 아래에 문장
+        void PaintBankCell(object sender, DataGridViewCellPaintingEventArgs e)
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex != 2 || e.RowIndex >= bankRows.Count) return;
+            var g = e.Graphics;
+            var b = e.CellBounds;
+            var r = bankRows[e.RowIndex];
+            bool sel = (e.State & DataGridViewElementStates.Selected) != 0;
+            var back = sel ? Ui.AccentSoft : r.Recommend ? Ui.Recommend : Ui.Surface;
+            using (var br = new SolidBrush(back)) g.FillRectangle(br, b);
+            using (var p = new Pen(Ui.Line)) g.DrawLine(p, b.Left, b.Bottom - 1, b.Right, b.Bottom - 1);
+
+            var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
+            string lv = r.Level < 0 ? "내 문장" : Bank.LevelNames[Math.Min(2, r.Level)];
+            using (var bf = Ui.FB(9f))
+            using (var sf = Ui.F(9f))
+            {
+                var tw = TextRenderer.MeasureText(lv, bf, Size.Empty, flags | TextFormatFlags.NoPadding).Width;
+                var badge = new Rectangle(b.X + Ui.S(14), b.Y + Ui.S(10), tw + Ui.S(12), Ui.S(20));
+                var oldMode = g.SmoothingMode;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                Ui.FillRound(g, r.Level < 0 ? Ui.Field : Ui.LevelSoft(r.Level), badge, Ui.Sf(4));
+                g.SmoothingMode = oldMode;
+                TextRenderer.DrawText(g, lv, bf, badge, r.Level < 0 ? Ui.Sub : Ui.LevelColor(r.Level), flags | TextFormatFlags.HorizontalCenter);
+                string topic = (r.Recommend ? "추천 · " : "") + (r.Item != null ? r.Item.Topic ?? "" : "");
+                var tr = new Rectangle(badge.Right + Ui.S(8), badge.Y, Math.Max(0, b.Right - badge.Right - Ui.S(22)), badge.Height);
+                TextRenderer.DrawText(g, topic, sf, tr, Ui.Muted, flags | TextFormatFlags.EndEllipsis);
+            }
+            var pad = e.CellStyle.Padding;
+            var textRect = new Rectangle(b.X + pad.Left, b.Y + pad.Top, b.Width - pad.Horizontal, b.Height - pad.Vertical);
+            TextRenderer.DrawText(g, e.FormattedValue as string ?? "", e.CellStyle.Font, textRect, e.CellStyle.ForeColor,
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl);
+            e.Handled = true;
         }
 
         /* ======================= 상태 ======================= */
@@ -263,26 +467,31 @@ namespace Saenggibu
             loading = true;
             lvStudents.BeginUpdate();
             lvStudents.Items.Clear();
-            foreach (var s in students)
-            {
-                var lv = new ListViewItem(new[] { s.No.ToString(), s.Name, "" });
-                lv.UseItemStyleForSubItems = false;
-                lvStudents.Items.Add(lv);
-                PaintStudent(lvStudents.Items.Count - 1);
-            }
+            foreach (var s in students) lvStudents.Items.Add(new StudentRow { No = s.No, Name = s.Name });
+            for (int i = 0; i < students.Count; i++) PaintStudent(i, false);
             lvStudents.EndUpdate();
+            UpdateProgress();
             loading = false;
         }
 
-        void PaintStudent(int i)
+        void PaintStudent(int i, bool refresh = true)
         {
-            if (i < 0 || i >= students.Count || CurItem == null) return;
-            var lv = lvStudents.Items[i];
+            if (i < 0 || i >= students.Count || i >= lvStudents.Items.Count || CurItem == null) return;
+            var row = (StudentRow)lvStudents.Items[i];
             var text = Data.Get(CurItem.Key, students[i].Id);
             int n = TextTools.Chars(text);
-            lv.SubItems[2].Text = n == 0 ? "—" : n.ToString();
-            var c = n == 0 ? Ui.Muted : n > Limit(CurItem) ? Ui.Warn : Ui.Ink;
-            lv.SubItems[0].ForeColor = c; lv.SubItems[1].ForeColor = c; lv.SubItems[2].ForeColor = c;
+            bool over = n > Limit(CurItem);
+            row.Count = n == 0 ? "—" : over ? n + " 초과" : n.ToString();
+            row.NameInk = n == 0 ? Ui.Muted : over ? Ui.Warn : Ui.Ink;
+            row.CountInk = over ? Ui.Warn : Ui.Muted;
+            if (refresh) { lvStudents.Invalidate(lvStudents.GetItemRectangle(i)); UpdateProgress(); }
+        }
+
+        void UpdateProgress()
+        {
+            if (CurItem == null) { lbProgress.Text = ""; return; }
+            int done = students.Count(s => TextTools.Chars(Data.Get(CurItem.Key, s.Id)) > 0);
+            lbProgress.Text = "작성 " + done + " / " + students.Count + "명";
         }
 
         void ShowStudent(int i)
@@ -293,21 +502,19 @@ namespace Saenggibu
             if (s == null)
             {
                 lbStudent.Text = Data.Students.Count == 0 ? "먼저 [학생 명부]에서 학생을 입력하세요." : "";
+                chipItem.Visible = false;
                 editor.Text = ""; editor.Enabled = false;
             }
             else
             {
-                lbStudent.Text = s.No + "번  " + s.Name + "   ·  " + CurItem.Label;
+                lbStudent.Text = s.No + "번 " + s.Name;
+                chipItem.Text = CurItem.Label;
+                chipItem.Visible = true;
                 editor.Enabled = true;
                 editor.Text = Data.Get(CurItem.Key, s.Id);
                 editor.SelectionStart = editor.TextLength;
                 editor.ClearUndo();
-                if (lvStudents.SelectedIndices.Count == 0 || lvStudents.SelectedIndices[0] != i)
-                {
-                    lvStudents.SelectedIndices.Clear();
-                    lvStudents.Items[i].Selected = true;
-                }
-                lvStudents.Items[i].EnsureVisible();
+                if (lvStudents.SelectedIndex != i) lvStudents.SelectedIndex = i;
             }
             loading = false;
             dirty = false;
@@ -319,10 +526,17 @@ namespace Saenggibu
         {
             var t = editor.Text;
             int n = TextTools.Chars(t), lim = Limit(CurItem), b = TextTools.NeisBytes(t);
-            lbCount.Text = n + " / " + lim + "자   ·   " + b + " / " + (lim * 3) + " 바이트";
-            lbCount.ForeColor = n > lim || b > lim * 3 ? Ui.Warn : n > lim * 0.9 ? Ui.Caution : Ui.Ink;
+            bool over = n > lim, overB = b > lim * 3;
+            lbCount.Text = n.ToString("#,0");
+            lbLimit.Text = "/ " + lim.ToString("#,0") + "자";
+            lbCount.ForeColor = over ? Ui.Warn : n > lim * 0.9 ? Ui.Caution : Ui.Ink;
+            meter.Bar = over || overB ? Ui.Warn : n > lim * 0.9 ? Ui.Caution : Ui.Accent;
+            meter.Value = lim > 0 ? n / (float)lim : 0;
+            lbBytes.Text = b.ToString("#,0") + " / " + (lim * 3).ToString("#,0") + " 바이트";
+            lbBytes.ForeColor = overB ? Ui.Warn : Ui.Muted;
             var warns = new List<string>();
-            if (n > lim) warns.Add("글자수 " + (n - lim) + "자 초과");
+            if (over) warns.Add("글자수가 " + (n - lim) + "자 넘습니다.");
+            else if (overB) warns.Add("나이스 바이트가 " + (b - lim * 3) + " 넘습니다.");
             var odd = TextTools.OddChars(t);
             if (odd.Count > 0) warns.Add("나이스에서 문제 될 수 있는 문자: " + string.Join(" ", odd.Take(10)) + "  → [특수문자·띄어쓰기 정리]");
             if (Data.Settings.WarnNegative)
@@ -330,7 +544,14 @@ namespace Saenggibu
                 var neg = TextTools.FindNegative(t);
                 if (neg.Count > 0) warns.Add("부정적으로 읽힐 수 있는 표현: " + string.Join(", ", neg));
             }
+            bool severe = over || overB;
             lbWarn.Text = string.Join("\r\n", warns);
+            lbWarn.Fill = severe ? Ui.WarnSoft : Ui.CautionSoft;
+            lbWarn.ForeColor = severe ? Ui.Warn : Ui.CautionInk;
+            lbWarn.Invalidate();
+            bool show = warns.Count > 0;
+            if (warnWrap.Visible != show) warnWrap.Visible = show;
+            FitWarn();
         }
 
         /* ======================= 저장 ======================= */
@@ -355,12 +576,12 @@ namespace Saenggibu
             }
             try
             {
-                Storage.Save(Data);
-                lbSave.Text = "저장됨 " + DateTime.Now.ToString("HH:mm:ss");
+                if (!NoSave) Storage.Save(Data);
+                SetSaved("저장됨 " + DateTime.Now.ToString("HH:mm:ss"), Ui.Good);
             }
             catch (Exception ex)
             {
-                lbSave.Text = "저장 실패!";
+                SetSaved("저장 실패!", Ui.Warn);
                 MessageBox.Show(this, "저장하지 못했습니다.\n" + ex.Message, "저장 오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             if (cur >= 0) PaintStudent(cur);
@@ -448,7 +669,7 @@ namespace Saenggibu
             if (loading || CurItem == null) return;
             string cat = cbCat.SelectedItem as string ?? "전체";
             string q = tbSearch.Text.Trim();
-            int lvFilter = rbL0.Checked ? 0 : rbL1.Checked ? 1 : rbL2.Checked ? 2 : -1;
+            int lvFilter = segLevel.SelectedIndex - 1;
             bankRows = new List<Row>();
 
             // 수행평가 결과 추천
@@ -490,14 +711,15 @@ namespace Saenggibu
                 int i = bank.Rows.Add(r.Item.Topic, lvName, r.Text);
                 var row = bank.Rows[i];
                 if (r.Level >= 0) row.Cells[1].Style.ForeColor = Ui.LevelColor(r.Level);
-                if (r.Recommend) row.DefaultCellStyle.BackColor = Color.FromArgb(255, 249, 219);
+                if (r.Recommend) row.DefaultCellStyle.BackColor = Ui.Recommend;
                 if (used.Length > 0 && used.Contains(r.Text)) row.Cells[2].Style.ForeColor = Ui.Muted;
             }
+            SizeBankRows(true);
             bank.ResumeLayout();
             int total = Bank.For(CurItem, Data).Count();
-            lbBankInfo.Text = bankRows.Count + "문장 표시 (주제 " + total + "개)  ·  두 번 클릭 또는 Enter로 넣기 · 이미 넣은 문장은 흐리게";
+            lbBankInfo.Text = bankRows.Count.ToString("#,0") + "문장 · 주제 " + total.ToString("#,0") + "개 · 이미 넣은 문장은 흐리게";
             if (total == 0 && CurItem.Area == "교과")
-                lbBankInfo.Text = "이 과목·학년군의 예시문이 아직 없습니다. 직접 쓰고 [내 문장으로 저장]을 쓰세요.";
+                lbBankInfo.Text = "이 과목·학년군 예시문이 아직 없어요. 직접 쓰고 [내 문장으로 저장]을 쓰세요.";
         }
 
         void InsertBank(int rowIndex)
@@ -698,4 +920,53 @@ namespace Saenggibu
             lbSave.Text = "엑셀용으로 복사했습니다.";
         }
     }
+
+    class StudentRow { public int No; public string Name, Count = ""; public Color NameInk = Ui.Ink, CountInk = Ui.Muted; }
+
+    /// 학생 목록: 줄 높이 36, 번호(회색) · 이름 · 글자수(오른쪽). 고른 학생은 옅은 파랑 둥근 띠
+    class StudentList : ListBox
+    {
+        int hover = -1;
+        readonly Font small = Ui.F(9f), bold = Ui.FB(10.5f);
+
+        public StudentList()
+        {
+            DrawMode = DrawMode.OwnerDrawFixed;
+            ItemHeight = Ui.S(36);
+            BorderStyle = BorderStyle.None;
+            IntegralHeight = false;
+            BackColor = Ui.Surface;
+            Font = Ui.F(10.5f);
+        }
+
+        void Inv(int i) { if (i >= 0 && i < Items.Count) Invalidate(GetItemRectangle(i)); }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            int i = IndexFromPoint(e.Location);
+            if (i != hover) { Inv(hover); hover = i; Inv(hover); }
+            base.OnMouseMove(e);
+        }
+        protected override void OnMouseLeave(EventArgs e) { Inv(hover); hover = -1; base.OnMouseLeave(e); }
+
+        protected override void OnDrawItem(DrawItemEventArgs e)
+        {
+            if (e.Index < 0 || e.Index >= Items.Count) return;
+            var r = (StudentRow)Items[e.Index];
+            var g = e.Graphics;
+            var bd = e.Bounds;
+            bool sel = (e.State & DrawItemState.Selected) != 0;
+            using (var b = new SolidBrush(BackColor)) g.FillRectangle(b, bd);
+            var box = new RectangleF(bd.X + Ui.S(4), bd.Y + 1, bd.Width - Ui.S(8), bd.Height - 2);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            if (sel) Ui.FillRound(g, Ui.AccentSoft, box, Ui.Sf(8));
+            else if (e.Index == hover) Ui.FillRound(g, Ui.Field, box, Ui.Sf(8));
+            g.SmoothingMode = SmoothingMode.Default;
+            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
+            int x = bd.X + Ui.S(8), cw = Ui.S(64);
+            TextRenderer.DrawText(g, r.No.ToString(), small, new Rectangle(x, bd.Y, Ui.S(24), bd.Height), sel ? Ui.AccentInk : Ui.Muted, flags | TextFormatFlags.Right);
+            TextRenderer.DrawText(g, r.Name, sel ? bold : Font, new Rectangle(x + Ui.S(34), bd.Y, bd.Right - x - Ui.S(34) - cw - Ui.S(12), bd.Height), sel ? Ui.AccentInk : r.NameInk, flags | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(g, r.Count, small, new Rectangle(bd.Right - cw - Ui.S(14), bd.Y, cw, bd.Height), sel && r.CountInk != Ui.Warn ? Ui.AccentInk : r.CountInk, flags | TextFormatFlags.Right);
+        }
+    }
+
 }
