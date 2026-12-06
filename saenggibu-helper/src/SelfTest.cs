@@ -215,8 +215,30 @@ namespace Saenggibu
             ShotForm(new CheckForm(data, item), dir, "check");
             ShotForm(new StudentsForm(data), dir, "students");
             ShotForm(new SettingsForm(data), dir, "settings");
+            string[] act = { "학급 회의에서 규칙을 정할 때 친구들의 의견을 모아 정리함.", "동아리에서 리코더 합주를 연습하며 박자를 맞춤.", "꿈 발표회에서 자신이 좋아하는 일을 조사해 발표함." };
+            for (int i = 0; i < 12; i++)
+            {
+                data.Set("창체|자율·자치", data.Students[i].Id, act[0] + (i % 3 == 0 ? "" : " 학급 행사 준비에 앞장섬."));
+                data.Set("창체|동아리", data.Students[i].Id, act[1]);
+                data.Set("종합", data.Students[i].Id, "맡은 일을 끝까지 책임지고 해내며 친구를 배려함." + (i % 2 == 0 ? " 수업 시간에 질문을 많이 하며 호기심이 많음." : ""));
+            }
             var ai = new AiForm(data, item) { NoSave = true };
-            ai.Shown += (s, e) => ai.ShowResult(AiPrompt.ParseText(string.Join("\n", data.Students.Take(10).Select(st => st.No + "\t" + (st.No == 3 ? "모둠 토의에서 근거를 들어 생각을 말함." : "책을 읽고 인물의 마음을 자신의 경험과 이어 감상함. " + st.No + "번 학생만의 활동을 더함.")))));
+            ai.Shown += (s, e) =>
+            {
+                string xf = Path.Combine(dir, "ai_sample.xlsx");
+                ai.SaveExcelTo(xf);
+                var sh = XlsxReader.Read(xf);
+                var rows = sh[0].Value;
+                int ce = Array.IndexOf(rows[0], AiPrompt.ColEdit);
+                for (int r = 1; r < rows.Count && r <= 12; r++)
+                {
+                    var l = rows[r].ToList(); while (l.Count <= ce) l.Add("");
+                    l[ce] = r == 4 ? "모둠 토의에서 근거를 들어 자신의 생각을 또렷하게 말함." : "책을 읽고 인물의 마음을 자신의 경험과 이어 깊이 있게 감상함. " + r + "번째 줄만의 활동을 구체적으로 더함.";
+                    rows[r] = l.ToArray();
+                }
+                ai.LoadSheets(sh, "생기부_AI다듬기_고침.xlsx");
+                Check("AI 파일 저장(화면)", File.Exists(xf));
+            };
             ShotForm(ai, dir, "ai");
         }
 
@@ -237,47 +259,86 @@ namespace Saenggibu
         static void AiTests()
         {
             Check("AI: 이름 가리기", AiPrompt.Mask("김서연은 친구를 돕고, 서연이는 웃음.", "김서연") == "○○은 친구를 돕고, ○○이는 웃음.");
-            var md = AiPrompt.ParseText("다듬었습니다.\n\n| 번호 | 문장 |\n|---|---|\n| 1 | 친구의 말을 끝까지 듣고 공감함. |\n| 2번 | 모둠 활동에서 역할을 나누어 맡음. |\n");
-            Check("AI 답 읽기: 마크다운 표", md.Rows.Count == 2 && md.Rows[2] == "모둠 활동에서 역할을 나누어 맡음." && md.Skipped == 0, md.Rows.Count + "/" + md.Skipped);
-            var tsv = AiPrompt.ParseText("번호\t이름\t문장\n3\t홍길동\t발표할 때 근거를 들어 또렷하게 말함.\n4\t\t글의 짜임을 생각하며 요약함.");
-            Check("AI 답 읽기: 탭 표(열 3개)", tsv.Rows.Count == 2 && tsv.Rows[3] == "발표할 때 근거를 들어 또렷하게 말함.");
-            var lines = AiPrompt.ParseText("5번: 실험 결과를 표로 정리함.\n6. 관찰 일지를 꾸준히 씀.\n7 | 질문을 만들어 탐구함.\n이어진 줄처럼 번호가 없는 긴 줄입니다.");
-            Check("AI 답 읽기: 번호 줄", lines.Rows.Count == 3 && lines.Rows[6] == "관찰 일지를 꾸준히 씀." && lines.Rows[7] == "질문을 만들어 탐구함." && lines.Skipped == 1, lines.Rows.Count + "/" + lines.Skipped);
-            var csv = AiPrompt.FromCells(AiPrompt.ParseCsv("번호,문장\r\n8,\"쉼표, 따옴표\"\"도 읽음.\"\r\n9,끝 문장임."));
-            Check("AI 답 읽기: CSV", csv.Rows.Count == 2 && csv.Rows[8] == "쉼표, 따옴표\"도 읽음.");
-            Check("AI 답 읽기: CP949 글", AiPrompt.ReadTextAuto(System.Text.Encoding.GetEncoding(949).GetBytes("1,가나다")) == "1,가나다");
 
-            // 엑셀 파일: 공유 문자열 + 바로 쓴 글 + 숫자
-            string xl = Path.Combine(Path.GetTempPath(), "sh_ai_test.xlsx");
-            using (var fs = File.Create(xl))
-            using (var z = new System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Create))
+            var d = new AppData(); d.EnsureDefaults(); d.Info.Grade = 4; d.Info.ClassNo = 2;
+            for (int i = 1; i <= 4; i++) d.Students.Add(new Student { Id = "a" + i, No = i, Name = "가나다" + i });
+            d.Set("교과|국어|1", "a1", "가나다1은 시를 읽고 느낌을 말함. 친구를 배려하며 따뜻하게 말함.");
+            d.Set("교과|국어|1", "a2", "친구를 배려하며 따뜻하게 말함. 글의 짜임을 생각하며 요약함.");
+            d.Set("교과|국어|2", "a3", "2학기에 설명하는 글을 읽고 중심 내용을 찾음.");
+            d.Set("창체|동아리", "a1", "동아리에서 리코더 합주를 연습함.");
+            d.Set("종합", "a4", "성실하고 맡은 일에 책임감이 강함.");
+
+            var o = new AiOptions();
+            var ex = AiPrompt.Collect(d, o);
+            Check("AI 파일: 쓴 칸만 모음", ex.Rows.Count == 5 && ex.Students == 4 && ex.ItemCount == 4 && ex.Dups.Count == 1
+                && ex.Rows[0].DupWith.SequenceEqual(new[] { 2 }) && ex.Rows[0].Text.StartsWith("○○은"), ex.Rows.Count + "줄 " + ex.Dups.Count + "겹침");
+            var ex1 = AiPrompt.Collect(d, new AiOptions { Term = 1, Activities = false });
+            Check("AI 파일: 범위 고르기", ex1.Rows.Count == 3 && ex1.Rows.All(r => r.Item.Key != "교과|국어|2" && r.Item.Area != "동아리"), ex1.Rows.Count + "줄");
+
+            string dir = Path.Combine(Path.GetTempPath(), "sh_ai_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(dir);
+            try
             {
-                Action<string, string> put = (name, body) => { using (var w = new StreamWriter(z.CreateEntry(name).Open(), new UTF8Encoding(false))) w.Write(body); };
-                put("xl/workbook.xml", "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"결과\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
-                put("xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"x\" Target=\"worksheets/sheet1.xml\"/></Relationships>");
-                put("xl/sharedStrings.xml", "<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><si><t>번호</t></si><si><t>문장</t></si><si><r><t>스스로 </t></r><r><t>계획을 세움.</t></r></si></sst>");
-                put("xl/worksheets/sheet1.xml", "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
-                    + "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row>"
-                    + "<row r=\"2\"><c r=\"A2\"><v>1</v></c><c r=\"B2\" t=\"s\"><v>2</v></c></row>"
-                    + "<row r=\"3\"><c r=\"A3\"><v>2.0</v></c><c r=\"C3\" t=\"inlineStr\"><is><t>칸을 건너뛴 글도 읽음.</t></is></c></row>"
-                    + "</sheetData></worksheet>");
-            }
-            var xr = AiPrompt.ReadFile(xl);
-            try { File.Delete(xl); } catch { }
-            Check("AI 답 읽기: 엑셀 파일", xr.Rows.Count == 2 && xr.Rows[1] == "스스로 계획을 세움." && xr.Rows[2] == "칸을 건너뛴 글도 읽음.", string.Join(" / ", xr.Rows.Values));
+                string path = Path.Combine(dir, "ai_test.xlsx");
+                var prompt = AiPrompt.Build(d, o, ex, "ai_test.xlsx");
+                AiPrompt.SaveWorkbook(d, o, ex, path, prompt);
 
-            // 프롬프트: 이름 없음, 겹치는 문장과 번호, 결과 형식
-            var d = new AppData(); d.EnsureDefaults(); d.Info.Grade = 4;
-            for (int i = 1; i <= 3; i++) d.Students.Add(new Student { Id = "a" + i, No = i, Name = "가나다" + i });
-            d.Set("종합", "a1", "가나다1은 성실함. 친구를 배려하며 따뜻하게 말함.");
-            d.Set("종합", "a2", "친구를 배려하며 따뜻하게 말함. 수학을 좋아함.");
-            d.Set("종합", "a3", "");
-            var item = Items.Build(d).First(x => x.Key == "종합");
-            int n, dups;
-            var pr = AiPrompt.Build(d, item, 500, new AiOptions(), out n, out dups);
-            Check("AI 프롬프트: 이름 빼고 번호만", n == 2 && !pr.Contains("가나다") && pr.Contains("○○은 성실함.") && pr.Contains("\n2 | 친구를"), n + "명");
-            Check("AI 프롬프트: 겹치는 문장 알림", dups == 1 && pr.Contains("1, 2번: 친구를 배려하며 따뜻하게 말함."));
-            Check("AI 프롬프트: 결과 형식(표·엑셀)", pr.Contains("'번호'와 '문장' 두 열짜리 표") && pr.Contains(".xlsx") && pr.Contains("500자"));
+                // 모든 부분이 올바른 XML인지
+                bool xmlOk = true; string bad = "";
+                using (var zf = File.OpenRead(path)) using (var z = new System.IO.Compression.ZipArchive(zf, System.IO.Compression.ZipArchiveMode.Read))
+                    foreach (var e in z.Entries)
+                        try { using (var st = e.Open()) new System.Xml.XmlDocument { XmlResolver = null }.Load(st); }
+                        catch (Exception x) { xmlOk = false; bad = e.FullName + " " + x.Message; }
+                Check("AI 파일: 엑셀 XML 형식", xmlOk, bad);
+
+                var sheets = XlsxReader.Read(path);
+                var main = sheets[0].Value;
+                var all = string.Join("\n", sheets.SelectMany(sh => sh.Value).SelectMany(r => r));
+                Check("AI 파일: 시트 3개", sheets.Select(sh => sh.Key).SequenceEqual(new[] { AiPrompt.SheetMain, AiPrompt.SheetDup, AiPrompt.SheetGuide }));
+                Check("AI 파일: 머리글과 줄", main.Count == 6 && main[0].Contains(AiPrompt.ColEdit) && main[0].Contains(AiPrompt.ColOrig) && main[0].Contains(AiPrompt.ColCode)
+                    && !main[0].Contains("이름") && main[1].Contains("교과/국어/1") && main[1].Contains("2번"), string.Join(",", main[0]));
+                Check("AI 파일: 이름 없음", !all.Contains("가나다") && all.Contains("○○은 시를"));
+
+                // AI가 고쳐 돌려준 파일처럼: 고친 내용 칸 채우기, 한 줄은 원래 내용 칸을 바로 고침
+                int ce = Array.IndexOf(main[0], AiPrompt.ColEdit), co = Array.IndexOf(main[0], AiPrompt.ColOrig);
+                Func<int, string, string[]> put = (r, text) => { var l = main[r].ToList(); while (l.Count <= Math.Max(ce, co)) l.Add(""); l[ce] = text; return l.ToArray(); };
+                main[1] = put(1, "시를 읽고 느낀 점을 자신의 말로 표현함. 친구를 존중하며 다정하게 말함.");
+                main[2] = put(2, "친구의 이야기에 귀 기울이며 공감함.\n글의 짜임을 생각하며 요약함.");
+                var r3 = main[3].ToList(); r3[co] = "2학기에 설명하는 글을 읽고 중심 내용을 정확히 찾음."; main[3] = r3.ToArray();
+                main[5] = put(5, "성실하고 맡은 일에 책임감이 강함.");
+                var w = new XlsxWriter();
+                var back = new XSheet { Name = "Sheet1" };
+                foreach (var r in main) back.Add(0, r.Select(x => XlsxWriter.T(x, 0)).ToArray());
+                w.Sheets.Add(back);
+                string path2 = Path.Combine(dir, "ai_test_고침.xlsx");
+                w.Save(path2);
+                var res = AiPrompt.Import(d, AiPrompt.ReadSheets(path2), true);
+                Check("AI 답 읽기: 엑셀 왕복", res.Error == null && res.Changes.Count == 3 && res.Same == 1 && res.Blank == 1 && res.InPlace == 1 && res.Unknown == 0 && res.Missing == 0
+                    && res.Changes[1].New == "친구의 이야기에 귀 기울이며 공감함. 글의 짜임을 생각하며 요약함.",
+                    res.Changes.Count + "/" + res.Same + "/" + res.Blank + "/" + res.InPlace + "/" + res.Unknown + "/" + res.Missing);
+                Check("AI 답 읽기: 적용 후 겹침 없음", AiPrompt.DupsAfter(d, res.Changes) == 0);
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+
+            var md = AiPrompt.Import(d, Sheet(AiPrompt.ParseTable("고쳤습니다.\n\n| 번호 | 항목 | 고친 내용 |\n|---|---|---|\n| 2 | 국어 1학기 | 새 문장으로 바꿈. |\n| 1번 | 동아리활동 | 동아리에서 합주를 이끎. |\n| 9 | 국어 1학기 | 없는 학생 |")), true);
+            Check("AI 답 읽기: 항목 이름으로 찾기(표)", md.Changes.Count == 2 && md.Unknown == 1 && md.Changes.Any(c => c.Item.Key == "창체|동아리" && c.S.Id == "a1"), md.Changes.Count + "/" + md.Unknown);
+            var tsv = AiPrompt.Import(d, Sheet(AiPrompt.ParseTable("항목 코드\t번호\t고친 내용\n종합\t4\t맡은 일을 끝까지 해냄.\n교과/국어/1\t1\t새 문장.")), true);
+            Check("AI 답 읽기: 항목 코드 표(붙여넣기)", tsv.Changes.Count == 2 && tsv.Changes[0].Item.Key == "교과|국어|1" && tsv.Changes[1].S.Id == "a4");
+            var csv = AiPrompt.Import(d, Sheet(AiPrompt.ParseCsv("항목 코드,번호,고친 내용\r\n종합,4,\"쉼표, 따옴표\"\"도 읽음.\"\r\n")), true);
+            Check("AI 답 읽기: CSV", csv.Changes.Count == 1 && csv.Changes[0].New == "쉼표, 따옴표\"도 읽음.");
+            Check("AI 답 읽기: CP949 글", AiPrompt.ReadTextAuto(System.Text.Encoding.GetEncoding(949).GetBytes("1,가나다")) == "1,가나다");
+            var none = AiPrompt.Import(d, Sheet(AiPrompt.ParseTable("아무 표도 없는 답입니다.")), true);
+            Check("AI 답 읽기: 표 없음 알림", none.Error != null && none.Changes.Count == 0);
+
+            var pr = AiPrompt.Build(d, o, ex, "ai_test.xlsx");
+            Check("AI 프롬프트: 학생 글·이름 없음", !pr.Contains("가나다") && !pr.Contains("배려하며") && !pr.Contains("리코더"));
+            Check("AI 프롬프트: 파일 고치기와 돌려받기", pr.Contains("ai_test.xlsx") && pr.Contains("'" + AiPrompt.ColEdit + "' 칸") && pr.Contains("5줄을 모두") && pr.Contains(".xlsx")
+                && pr.Contains("'" + AiPrompt.SheetMain + "' 시트") && pr.Contains("'" + AiPrompt.SheetDup + "' 시트") && pr.Contains("최대 글자수"));
+        }
+
+        static List<KeyValuePair<string, List<string[]>>> Sheet(List<string[]> rows)
+        {
+            return new List<KeyValuePair<string, List<string[]>>> { new KeyValuePair<string, List<string[]>>("붙여넣기", rows) };
         }
 
         static void AutoFillTests()
