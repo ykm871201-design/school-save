@@ -1,6 +1,7 @@
 // 예시문 읽기
 // 파일 형식 (UTF-8 텍스트):
 //   [종합]  [자율·자치]  [동아리]  [진로]  [교과:국어:34]   ← 영역 (교과는 과목:학년군, 학년군은 12/34/56)
+//   [교과:국어:3-1]   ← 교과서 단원별 예시문 (학년-학기). ## 다음에 단원 이름
 //   ## 분류이름
 //   주제 | 상 문장 | 중 문장 | 하 문장
 //   # 로 시작하는 줄은 설명
@@ -57,12 +58,21 @@ namespace Saenggibu
         }
 
         /// 항목에 맞는 예시문 (기본 + 내 문장)
+        /// 교과는 학년군 예시문과 이번 학년·학기 단원 예시문 (단원이 먼저)
         public static IEnumerable<BankItem> For(Item item, AppData data)
         {
             string band = Items_Band(data);
+            string term = data.Info.Grade + "-" + item.Term;
             return Items.Concat(data.MyBank).Where(b =>
                 b.Area == item.Area &&
-                (item.Area != "교과" || (b.Subject == item.Subject && (string.IsNullOrEmpty(b.Band) || b.Band == band))));
+                (item.Area != "교과" || (b.Subject == item.Subject && (string.IsNullOrEmpty(b.Band) || b.Band == band || b.Band == term))))
+                .OrderBy(b => IsUnit(b) ? 0 : 1);
+        }
+
+        /// 교과서 단원별 예시문인지 (학년군 자리에 학년-학기)
+        public static bool IsUnit(BankItem b)
+        {
+            return !b.Mine && !string.IsNullOrEmpty(b.Band) && b.Band.IndexOf('-') > 0;
         }
 
         static string Items_Band(AppData data) { return Saenggibu.Items.Band(data.Info.Grade); }

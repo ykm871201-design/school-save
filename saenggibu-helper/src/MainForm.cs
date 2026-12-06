@@ -77,6 +77,7 @@ namespace Saenggibu
             top.Controls.Add(lbItem);
             top.Controls.Add(cbItem);
             top.Controls.Add(Ui.Btn("학생 명부", (s, e) => OpenStudents()));
+            top.Controls.Add(Ui.Btn("교과 자동 배치", (s, e) => OpenAutoFill()));
             top.Controls.Add(Ui.Btn("수행평가로 작성", (s, e) => OpenAssess()));
             top.Controls.Add(Ui.Btn("나이스로 옮기기", (s, e) => OpenNeis(), true));
             top.Controls.Add(Ui.Btn("점검", (s, e) => OpenCheck()));
@@ -548,6 +549,7 @@ namespace Saenggibu
             {
                 case "neis": OpenNeis(); break;
                 case "assess": OpenAssess(); break;
+                case "autofill": OpenAutoFill(); break;
                 case "students": OpenStudents(); break;
                 case "check": OpenCheck(); break;
                 case "settings": OpenSettings(); break;
@@ -569,6 +571,18 @@ namespace Saenggibu
             Commit();
             if (Data.Students.Count == 0) { MessageBox.Show(this, "먼저 학생 명부를 입력하세요.", "수행평가"); return; }
             using (var f = new AssessForm(Data, CurItem))
+            {
+                f.ShowDialog(this);
+                SaveNow();
+                OnItemChanged();
+            }
+        }
+
+        void OpenAutoFill()
+        {
+            Commit();
+            if (Data.Students.Count == 0) { MessageBox.Show(this, "먼저 학생 명부를 입력하세요.", "교과 자동 배치"); return; }
+            using (var f = new AutoFillForm(Data, CurItem))
             {
                 f.ShowDialog(this);
                 SaveNow();

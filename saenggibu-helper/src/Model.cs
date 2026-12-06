@@ -58,11 +58,19 @@ namespace Saenggibu
         public List<AssessTopic> Topics = new List<AssessTopic>();
     }
 
+    /// 교과 자동 배치 설정 (항목별로 기억)
+    public class AutoFillSetting
+    {
+        public List<string> Cats = new List<string>();   // 고른 단원·영역
+        public int Target = 300;                          // 한 학생당 글자수
+        public int MaxShare = 3;                          // 같은 문장을 쓸 수 있는 최대 학생 수
+    }
+
     public class BankItem
     {
         public string Area;      // 교과 / 자율·자치 / 동아리 / 진로 / 종합
         public string Subject;   // 교과일 때 과목명
-        public string Band;      // 12 / 34 / 56 / "" (전학년)
+        public string Band;      // 12 / 34 / 56 / "" (전학년) / 3-1 (학년-학기 단원)
         public string Category;
         public string Topic;
         public List<string> S = new List<string>();
@@ -79,6 +87,17 @@ namespace Saenggibu
         public Dictionary<string, Dictionary<string, string>> Comments = new Dictionary<string, Dictionary<string, string>>();
         public Dictionary<string, Assessment> Assessments = new Dictionary<string, Assessment>();
         public List<BankItem> MyBank = new List<BankItem>();
+        // 과목 -> 학생Id -> 수준(0상 1중 2하): 교과 자동 배치에 씀
+        public Dictionary<string, Dictionary<string, int>> SubjectLevels = new Dictionary<string, Dictionary<string, int>>();
+        // 항목 키 -> 자동 배치 설정
+        public Dictionary<string, AutoFillSetting> AutoFills = new Dictionary<string, AutoFillSetting>();
+
+        public Dictionary<string, int> LevelsOf(string subject)
+        {
+            Dictionary<string, int> d;
+            if (!SubjectLevels.TryGetValue(subject, out d)) { d = new Dictionary<string, int>(); SubjectLevels[subject] = d; }
+            return d;
+        }
 
         public List<Student> SortedStudents()
         {
@@ -115,6 +134,8 @@ namespace Saenggibu
             if (Comments == null) Comments = new Dictionary<string, Dictionary<string, string>>();
             if (Assessments == null) Assessments = new Dictionary<string, Assessment>();
             if (MyBank == null) MyBank = new List<BankItem>();
+            if (SubjectLevels == null) SubjectLevels = new Dictionary<string, Dictionary<string, int>>();
+            if (AutoFills == null) AutoFills = new Dictionary<string, AutoFillSetting>();
             var s = Settings;
             if (s.Limits == null) s.Limits = new Dictionary<string, int>();
             foreach (var kv in Items.DefaultLimits) if (!s.Limits.ContainsKey(kv.Key)) s.Limits[kv.Key] = kv.Value;

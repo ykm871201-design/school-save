@@ -66,6 +66,16 @@ namespace Saenggibu
             var items = new List<BankItem>(); var errs = new List<string>();
             Bank.Parse(new[] { "[교과:국어:34]", "## 듣기·말하기", "발표 | 상 | 중 | 하", "# 주석", "[종합]", "성실 | 가 | 나 | 다" }, "t", items, errs);
             Check("예시문 형식 읽기", items.Count == 2 && items[0].Subject == "국어" && items[0].Band == "34" && items[0].Category == "듣기·말하기" && items[1].S.Count == 3 && errs.Count == 0);
+            // 단원별 예시문: 학년-학기에 맞는 단원만, 단원이 먼저
+            var ui = new List<BankItem>(); var ue = new List<string>();
+            Bank.Parse(new[] { "[교과:국어:34]", "## 쓰기", "가 | 1 | 2 | 3", "[교과:국어:3-1]", "## 1. 단원", "나 | 1 | 2 | 3", "[교과:국어:3-2]", "## 1. 다른 학기", "다 | 1 | 2 | 3", "[교과:국어:4-1]", "## 1. 다른 학년", "라 | 1 | 2 | 3" }, "u", ui, ue);
+            var keepItems = Bank.Items; Bank.Items = ui;
+            var ud = new AppData(); ud.EnsureDefaults(); ud.Info.Grade = 3;
+            var uf = Bank.For(new Item { Area = "교과", Subject = "국어", Term = 1, Key = "교과|국어|1" }, ud).ToList();
+            Bank.Items = keepItems;
+            Check("단원별 예시문 고르기", uf.Count == 2 && uf[0].Topic == "나" && Bank.IsUnit(uf[0]) && uf[1].Topic == "가" && !Bank.IsUnit(uf[1]), string.Join(",", uf.Select(b => b.Topic)));
+            AutoFillTests();
+
             var d = new AppData(); d.EnsureDefaults();
             var json = Storage.ToJson(d);
             var d2 = Storage.FromJson(json);
@@ -94,6 +104,55 @@ namespace Saenggibu
             Check("예시문 상·중·하 3문장", three == Bank.Items.Count, three + "/" + Bank.Items.Count);
             foreach (var g in Bank.Items.GroupBy(b => b.Area + (b.Area == "교과" ? ":" + b.Subject + ":" + b.Band : "")).OrderBy(g => g.Key))
                 log.AppendLine("      " + g.Key + " " + g.Count() + "개");
+        }
+
+        static void AutoFillTests()
+        {
+            // 단원 4개 × 주제 6개, 문장은 모두 다르게
+            var pool = new List<BankItem>();
+            for (int u = 0; u < 4; u++)
+                for (int k = 0; k < 6; k++)
+                {
+                    var b = new BankItem { Area = "교과", Subject = "국어", Band = "3-1", Category = "단원" + u, Topic = "주제" + u + k };
+                    for (int lv = 0; lv < 3; lv++) b.S.Add("단원" + u + " 주제" + k + " 수준" + lv + "의 예시 문장으로 글자수를 채움.");
+                    pool.Add(b);
+                }
+            int one = TextTools.Chars(pool[0].S[0]);
+            var sids = new List<string>(); var levels = new Dictionary<string, int>(); var room = new Dictionary<string, int>();
+            for (int i = 0; i < 24; i++) { string id = "s" + i; sids.Add(id); levels[id] = i % 3; room[id] = 500; }
+            sids.Add("none");      // 수준 없는 학생은 건너뜀
+            room["small"] = one + 5; sids.Add("small"); levels["small"] = 0;
+            var res = AutoFill.Plan(sids, levels, pool, 200, room, 3, new Random(7));
+            bool lenOk = true, levelOk = true, orderOk = true, distinct = true;
+            var useCount = new Dictionary<string, int>();
+            foreach (var kv in res.Texts)
+            {
+                int n = TextTools.Chars(kv.Value);
+                if (n > room[kv.Key] || (kv.Key != "small" && (n < 200 - 10 || n > 200 + one + 1))) lenOk = false;
+                if (!kv.Value.Contains("수준" + levels[kv.Key])) levelOk = false;
+                foreach (var lv in new[] { 0, 1, 2 }) if (lv != levels[kv.Key] && kv.Value.Contains("수준" + lv)) levelOk = false;
+                var p = res.Picks[kv.Key];
+                for (int i = 1; i < p.Count; i++) if (p[i] <= p[i - 1]) orderOk = false;
+                if (p.Distinct().Count() != p.Count) distinct = false;
+                foreach (var i in p) { string key = i + "/" + levels[kv.Key]; int c; useCount.TryGetValue(key, out c); useCount[key] = c + 1; }
+            }
+            Check("자동 배치: 수준 있는 학생만", res.Texts.Count == 25 && !res.Texts.ContainsKey("none"), res.Texts.Count + "명");
+            Check("자동 배치: 글자수 맞춤", lenOk);
+            Check("자동 배치: 수준에 맞는 문장만", levelOk);
+            Check("자동 배치: 단원 순서대로·중복 없이", orderOk && distinct);
+            int maxUse = useCount.Values.Max();
+            Check("자동 배치: 같은 문장은 3명까지", maxUse <= 3 && res.Relaxed == 0 && res.MaxUse == maxUse, "최대 " + maxUse + "명, 넘김 " + res.Relaxed);
+            // 두 학생이 거의 같은 글이 되지 않음
+            int worst = 0;
+            var keys = res.Picks.Keys.ToList();
+            for (int a = 0; a < keys.Count; a++)
+                for (int b = a + 1; b < keys.Count; b++)
+                    if (levels[keys[a]] == levels[keys[b]])
+                        worst = Math.Max(worst, res.Picks[keys[a]].Intersect(res.Picks[keys[b]]).Count());
+            Check("자동 배치: 두 학생이 겹치는 문장 3개 이하", worst <= 3, "최대 " + worst + "개");
+            // 문장이 모자라면 최대 학생 수를 넘겨서라도 채우고 알려 줌
+            var res2 = AutoFill.Plan(sids, levels, pool.Take(3).ToList(), 200, room, 1, new Random(3));
+            Check("자동 배치: 문장이 모자랄 때 알림", res2.Relaxed > 0 && res2.Texts.Values.All(x => x.Length > 0));
         }
 
         /* ---------- 가짜 나이스 창으로 옮기기 시험 ---------- */
