@@ -723,7 +723,7 @@ namespace Saenggibu
             SizeBankRows(true);
             bank.ResumeLayout();
             int total = Bank.For(CurItem, Data).Count();
-            lbBankInfo.Text = bankRows.Count.ToString("#,0") + "문장 · 주제 " + total.ToString("#,0") + "개 · 이미 넣은 문장은 흐리게";
+            lbBankInfo.Text = (Bank.HasPlan(CurItem, Data) ? "학교 평가영역 예시문 · " : "") + bankRows.Count.ToString("#,0") + "문장 · 주제 " + total.ToString("#,0") + "개 · 이미 넣은 문장은 흐리게";
             if (total == 0 && CurItem.Area == "교과")
                 lbBankInfo.Text = "이 과목·학년군 예시문이 아직 없어요. 직접 쓰고 [내 문장으로 저장]을 쓰세요.";
         }

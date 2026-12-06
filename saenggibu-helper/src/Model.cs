@@ -75,6 +75,7 @@ namespace Saenggibu
         public string Topic;
         public List<string> S = new List<string>();
         public bool Mine;
+        public bool Plan;        // 학교 평가영역 예시문 ([교과:과목:3-2:평가])
     }
 
     public class AppData

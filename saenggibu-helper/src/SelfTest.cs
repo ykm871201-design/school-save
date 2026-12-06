@@ -81,6 +81,17 @@ namespace Saenggibu
             var uf = Bank.For(new Item { Area = "교과", Subject = "국어", Term = 1, Key = "교과|국어|1" }, ud).ToList();
             Bank.Items = keepItems;
             Check("단원별 예시문 고르기", uf.Count == 2 && uf[0].Topic == "나" && Bank.IsUnit(uf[0]) && uf[1].Topic == "가" && !Bank.IsUnit(uf[1]), string.Join(",", uf.Select(b => b.Topic)));
+            // 학교 평가영역 예시문: 그 학년·학기에는 평가영역 것과 내 문장만
+            var pi = new List<BankItem>(); var pe = new List<string>();
+            Bank.Parse(new[] { "[교과:수학:34]", "## 수와 연산", "소수 | 1 | 2 | 3", "[교과:수학:3-2:평가]", "## 수와 연산 · 나눗셈", "몫과 나머지 | 1 | 2 | 3" }, "p", pi, pe);
+            var keep2 = Bank.Items; Bank.Items = pi;
+            var pd = new AppData(); pd.EnsureDefaults(); pd.Info.Grade = 3;
+            pd.MyBank.Add(new BankItem { Area = "교과", Subject = "수학", Topic = "내 문장", Mine = true, S = new List<string> { "가" } });
+            var p2 = Bank.For(new Item { Area = "교과", Subject = "수학", Term = 2, Key = "교과|수학|2" }, pd).Select(b => b.Topic).ToList();
+            var p1 = Bank.For(new Item { Area = "교과", Subject = "수학", Term = 1, Key = "교과|수학|1" }, pd).Select(b => b.Topic).ToList();
+            Bank.Items = keep2;
+            Check("평가영역 예시문 고르기", pe.Count == 0 && p2.Count == 2 && p2.Contains("몫과 나머지") && p2.Contains("내 문장") && !p2.Contains("소수") && p1.Contains("소수") && !p1.Contains("몫과 나머지"),
+                string.Join(",", p2) + " / " + string.Join(",", p1));
             AutoFillTests();
             AiTests();
 
