@@ -62,7 +62,7 @@ namespace Saenggibu
     public class AutoFillSetting
     {
         public List<string> Cats = new List<string>();   // 고른 단원·영역
-        public int Target = 300;                          // 한 학생당 글자수
+        public int Target = 200;                          // 한 학생당 글자수
         public int MaxShare = 3;                          // 같은 문장을 쓸 수 있는 최대 학생 수
     }
 

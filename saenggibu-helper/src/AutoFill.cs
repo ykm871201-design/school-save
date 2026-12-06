@@ -172,11 +172,11 @@ namespace Saenggibu
             var catWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Ui.S(4), 0, Ui.S(8), 0) };
             catWrap.Controls.Add(cats); catWrap.Controls.Add(catBar); catWrap.Controls.Add(lbPool);
 
-            nuTarget = new NumericUpDown { Minimum = 50, Maximum = 500, Increment = 10, Value = 300, Width = Ui.S(80), Font = Ui.F(11f) };
+            nuTarget = new NumericUpDown { Minimum = 50, Maximum = 500, Increment = 10, Value = 200, Width = Ui.S(80), Font = Ui.F(11f) };
             nuShare = new NumericUpDown { Minimum = 1, Maximum = 20, Value = 3, Width = Ui.S(60), Font = Ui.F(11f) };
             lbLimit = Ui.Lbl("", 9f, false, Ui.Muted);
             var tbRow = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Ui.S(4)) };
-            foreach (var n in new[] { 150, 200, 300, 400, 500 })
+            foreach (var n in new[] { 100, 150, 200, 250, 300, 400 })
             {
                 int v = n;
                 var b = Ui.Btn(v + "자", (s, e) => { nuTarget.Value = Math.Min(nuTarget.Maximum, v); });
@@ -247,7 +247,7 @@ namespace Saenggibu
                 cats.Items.Add(c, useSaved ? set.Cats.Contains(Key(c)) : (!anyUnit || c.Unit));
             int limit = Limit;
             nuTarget.Maximum = Math.Max(50, limit);
-            nuTarget.Value = Math.Max(nuTarget.Minimum, Math.Min(nuTarget.Maximum, set != null && set.Target > 0 ? set.Target : Math.Min(300, limit)));
+            nuTarget.Value = Math.Max(nuTarget.Minimum, Math.Min(nuTarget.Maximum, set != null && set.Target > 0 ? set.Target : Math.Min(200, limit)));
             nuShare.Value = Math.Max(nuShare.Minimum, Math.Min(nuShare.Maximum, set != null && set.MaxShare > 0 ? set.MaxShare : 3));
             lbLimit.Text = "자 (이 항목 최대 " + limit + "자)";
             loading = false;
