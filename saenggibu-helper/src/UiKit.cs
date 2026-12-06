@@ -546,7 +546,7 @@ namespace Saenggibu
                 if (e.Index < 0) return;
                 bool edit = (e.State & DrawItemState.ComboBoxEdit) != 0;
                 bool sel = (e.State & DrawItemState.Selected) != 0 && !edit;
-                using (var b = new SolidBrush(sel ? Ui.AccentSoft : cb.BackColor)) e.Graphics.FillRectangle(b, e.Bounds);
+                using (var b = new SolidBrush(sel ? Ui.AccentSoft : edit ? cb.BackColor : Ui.Surface)) e.Graphics.FillRectangle(b, e.Bounds);
                 var r = new Rectangle(e.Bounds.X + Ui.S(edit ? 6 : 10), e.Bounds.Y, e.Bounds.Width - Ui.S(12), e.Bounds.Height);
                 TextRenderer.DrawText(e.Graphics, cb.GetItemText(cb.Items[e.Index]), cb.Font, r, sel ? Ui.AccentInk : Ui.Ink,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
