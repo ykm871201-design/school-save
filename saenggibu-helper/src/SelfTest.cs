@@ -82,7 +82,7 @@ namespace Saenggibu
             // 동봉된 예시문 검사
             Bank.Load();
             Check("동봉 예시문 읽기 오류 없음", Bank.Errors.Count == 0, string.Join(" / ", Bank.Errors.Take(5)));
-            Check("동봉 예시문 개수", Bank.Items.Count >= 600, Bank.Items.Count + "개");
+            Check("동봉 예시문 개수", Bank.Items.Count >= 2000, Bank.Items.Count + "개");
             int odd = 0, three = 0;
             var oddList = new List<string>();
             foreach (var b in Bank.Items)
