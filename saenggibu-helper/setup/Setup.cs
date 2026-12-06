@@ -16,7 +16,7 @@ namespace SaenggibuSetup
     {
         const string AppName = "우리반 생기부 도우미";
         const string AppId = "SaenggibuHelper";
-        const string Version = "1.1.0";
+        const string Version = "1.2.0";
         const string ExeName = "SaenggibuHelper.exe";
         const string UninstKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + AppId;
 
@@ -45,6 +45,12 @@ namespace SaenggibuSetup
             try
             {
                 if (uninstall) return Uninstall(silent);
+                if (args.Any(a => a.Equals("/update", StringComparison.OrdinalIgnoreCase)))
+                {
+                    string w = args.Where(a => a.StartsWith("/wait=", StringComparison.OrdinalIgnoreCase)).Select(a => a.Substring(6)).FirstOrDefault();
+                    int pid; int.TryParse(w ?? "", out pid);
+                    return Update(dirArg ?? InstalledDir() ?? DefaultDir, pid);
+                }
                 if (silent) { Install(dirArg ?? DefaultDir, true, null); return 0; }
                 Application.Run(new InstallForm());
                 return 0;
@@ -55,6 +61,43 @@ namespace SaenggibuSetup
                 else Log("오류: " + ex);
                 return 1;
             }
+        }
+
+        /// 기존 설치 폴더 (앱 제거 목록에 적힌 곳)
+        static string InstalledDir()
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(UninstKey))
+                    return k == null ? null : k.GetValue("InstallLocation") as string;
+            }
+            catch { return null; }
+        }
+
+        /// 프로그램 안의 [업데이트 확인]에서 부름: 프로그램이 닫히기를 기다렸다가 덮어 설치하고 다시 실행
+        static int Update(string dir, int pid)
+        {
+            Log("업데이트 시작: " + Version + " / " + dir);
+            if (pid > 0)
+            {
+                try { Process.GetProcessById(pid).WaitForExit(60000); } catch { }
+            }
+            for (int i = 0; i < 20 && AppRunning(dir); i++) System.Threading.Thread.Sleep(500);
+            try
+            {
+                // 바탕화면 바로 가기는 원래 있던 경우에만 다시 만듦
+                Install(dir, File.Exists(DesktopLnk), null);
+            }
+            catch (Exception ex)
+            {
+                Log("업데이트 실패: " + ex);
+                MessageBox.Show("업데이트하지 못했습니다.\r\n" + ex.Message + "\r\n\r\n릴리즈 화면에서 설치 파일을 내려받아 직접 실행해 주세요.",
+                    AppName + " 업데이트", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return 1;
+            }
+            Log("업데이트 완료");
+            try { Process.Start(new ProcessStartInfo(Path.Combine(dir, ExeName), "/updated") { UseShellExecute = true, WorkingDirectory = dir }); } catch { }
+            return 0;
         }
 
         static bool AppRunning(string dir)

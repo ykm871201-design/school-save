@@ -10,7 +10,7 @@ namespace Saenggibu
     static class Program
     {
         public const string AppName = "우리반 생기부 도우미";
-        public const string Version = "1.1.0";
+        public const string Version = "1.2.0";
 
         [STAThread]
         static int Main(string[] args)
@@ -58,6 +58,8 @@ namespace Saenggibu
                 {
                     if (Bank.Errors.Count > 0)
                         MessageBox.Show(main, "예시문 파일 일부를 읽지 못했습니다.\r\n" + string.Join("\r\n", Bank.Errors.Take(8)), AppName);
+                    if (args.Any(a => a.Equals("/updated", StringComparison.OrdinalIgnoreCase)))
+                        MessageBox.Show(main, AppName + " " + Version + "(으)로 업데이트했습니다.\r\n작성한 자료는 그대로 있습니다.", AppName);
                     if (isNew)
                     {
                         MessageBox.Show(main, "처음 실행하셨습니다.\r\n먼저 [학생 명부]에서 학년·반과 학생 이름을 입력해 주세요.\r\n\r\n작성한 내용은 이 컴퓨터에만 저장됩니다:\r\n" + Storage.Dir, AppName);

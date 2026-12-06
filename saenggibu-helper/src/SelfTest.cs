@@ -29,6 +29,20 @@ namespace Saenggibu
             bool uiOnly = args.Any(a => a.Equals("/nouitest", StringComparison.OrdinalIgnoreCase));
 
             try { Units(); } catch (Exception ex) { Check("단위 시험 예외", false, ex.ToString()); }
+            if (args.Any(a => a.Equals("/net", StringComparison.OrdinalIgnoreCase)))
+            {
+                // 인터넷으로 GitHub 최신 릴리즈 확인. 비공개 저장소라 '찾지 못함'이어도 접속(TLS)은 된 것으로 봄
+                try
+                {
+                    var r = Updater.Fetch();
+                    Check("GitHub 최신 릴리즈 확인", r.Ver != null && r.AssetUrl != null, r.Tag + " " + r.AssetName);
+                }
+                catch (Exception ex)
+                {
+                    bool reached = ex.Message.StartsWith("업데이트 정보를 찾지 못했습니다");
+                    Check("GitHub 접속", reached, ex.Message.Replace("\r\n", " "));
+                }
+            }
             if (!uiOnly)
             {
                 try { Automation(); } catch (Exception ex) { Check("옮기기 시험 예외", false, ex.ToString()); }
@@ -56,6 +70,14 @@ namespace Saenggibu
             var json = Storage.ToJson(d);
             var d2 = Storage.FromJson(json);
             Check("자료 저장 형식 왕복", d2.Settings.Limits["종합"] == 500 && d2.Settings.Subjects.Count == d.Settings.Subjects.Count);
+
+            // 업데이트: 버전 비교와 GitHub 릴리즈 정보 읽기
+            Check("버전 비교", Updater.ParseVersion("v1.10.0") > Updater.ParseVersion("1.9.2") && Updater.ParseVersion("1.2") == new Version(1, 2, 0) && Updater.ParseVersion("abc") == null);
+            var rj = "{\"tag_name\":\"v9.1.0\",\"name\":\"새 버전\",\"body\":\"내용\",\"html_url\":\"https://x\",\"assets\":["
+                   + "{\"name\":\"SaenggibuHelper_v9.1.0_portable.zip\",\"browser_download_url\":\"https://z\",\"size\":5},"
+                   + "{\"name\":\"SaenggibuHelper_Setup_v9.1.0.exe\",\"browser_download_url\":\"https://s\",\"size\":139776,\"digest\":\"sha256:ABCD\"}]}";
+            var rel = Updater.ParseRelease(rj);
+            Check("릴리즈 정보 읽기", rel.Ver == new Version(9, 1, 0) && rel.AssetUrl == "https://s" && rel.AssetSize == 139776 && rel.Sha256 == "abcd" && Updater.IsNewer(rel, Program.Version) && !Updater.IsNewer(rel, "9.1.0"));
 
             // 동봉된 예시문 검사
             Bank.Load();

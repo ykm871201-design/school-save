@@ -84,6 +84,7 @@ namespace Saenggibu
             var bBackup = Ui.Btn("백업·불러오기 ▾", null);
             bBackup.Click += (s, e) => BackupMenu().Show(bBackup, new Point(0, bBackup.Height));
             top.Controls.Add(bBackup);
+            top.Controls.Add(Ui.Btn("업데이트 확인", (s, e) => OpenUpdate()));
 
             // 왼쪽: 학생 목록
             lvStudents = new ListView
@@ -550,6 +551,7 @@ namespace Saenggibu
                 case "students": OpenStudents(); break;
                 case "check": OpenCheck(); break;
                 case "settings": OpenSettings(); break;
+                case "update": OpenUpdate(); break;
             }
         }
 
@@ -608,6 +610,16 @@ namespace Saenggibu
             using (var f = new SettingsForm(Data))
             {
                 if (f.ShowDialog(this) == DialogResult.OK) { SaveNow(); ReloadAll(null); }
+            }
+        }
+
+        void OpenUpdate()
+        {
+            Commit();
+            using (var f = new UpdateForm(() => { Commit(); SaveNow(); try { Storage.Backup("update"); } catch { } }))
+            {
+                f.ShowDialog(this);
+                if (f.InstallerStarted) Close();   // 설치 파일이 이 프로그램이 닫히기를 기다림
             }
         }
 

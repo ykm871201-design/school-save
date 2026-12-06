@@ -36,7 +36,7 @@ if (-not (Test-Path $exe) -or -not $setup) { throw "빌드 결과 파일이 없�
 # 3. 자체 시험 (화면 시험은 빼고 단위 시험·예시문 검사만. 화면 시험은 PC에서)
 $result = Join-Path $out 'selftest.txt'
 $data = Join-Path $tmp 'sh_testdata'
-$p = Start-Process -FilePath $exe -ArgumentList @('/selftest', '/nouitest', "/out=`"$result`"", "/data=`"$data`"") -Wait -PassThru
+$p = Start-Process -FilePath $exe -ArgumentList @('/selftest', '/nouitest', '/net', "/out=`"$result`"", "/data=`"$data`"") -Wait -PassThru
 if (Test-Path $result) { Get-Content $result -Encoding UTF8 | ForEach-Object { Write-Host $_ } }
 if ($p.ExitCode -ne 0) { throw "자체 시험 실패 (종료 코드 $($p.ExitCode))" }
 
@@ -51,6 +51,15 @@ if ($p.ExitCode -ne 0) { throw "설치 시험 실패 (종료 코드 $($p.ExitCod
 foreach ($f in @('SaenggibuHelper.exe', 'uninstall.exe', 'bank', 'README.txt')) {
     if (-not (Test-Path (Join-Path $inst $f))) { throw "설치 후 $f 가 없습니다." }
 }
+# 프로그램 안 [업데이트 확인]이 쓰는 덮어 설치(/update) 시험: 설치 후 프로그램을 다시 실행하므로 바로 닫음
+$p = Start-Process -FilePath $setup.FullName -ArgumentList @('/update', "/dir=`"$inst`"") -Wait -PassThru
+Show-SetupLog
+if ($p.ExitCode -ne 0) { throw "업데이트 설치 시험 실패 (종료 코드 $($p.ExitCode))" }
+Start-Sleep -Seconds 3
+$started = Get-Process SaenggibuHelper -ErrorAction SilentlyContinue
+if (-not $started) { Write-Host "::warning::업데이트 뒤 프로그램이 다시 실행되지 않았습니다." }
+$started | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 1
 $reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SaenggibuHelper'
 if (-not (Test-Path $reg)) { throw "앱 제거 목록에 등록되지 않았습니다." }
 $p = Start-Process -FilePath (Join-Path $inst 'uninstall.exe') -ArgumentList @('/uninstall', '/silent') -Wait -PassThru
