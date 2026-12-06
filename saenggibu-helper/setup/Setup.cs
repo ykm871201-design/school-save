@@ -49,7 +49,8 @@ namespace SaenggibuSetup
                 {
                     string w = args.Where(a => a.StartsWith("/wait=", StringComparison.OrdinalIgnoreCase)).Select(a => a.Substring(6)).FirstOrDefault();
                     int pid; int.TryParse(w ?? "", out pid);
-                    return Update(dirArg ?? InstalledDir() ?? DefaultDir, pid);
+                    bool portable = args.Any(a => a.Equals("/portable", StringComparison.OrdinalIgnoreCase)) && dirArg != null;
+                    return Update(dirArg ?? InstalledDir() ?? DefaultDir, pid, portable);
                 }
                 if (silent) { Install(dirArg ?? DefaultDir, true, null); return 0; }
                 Application.Run(new InstallForm());
@@ -75,9 +76,10 @@ namespace SaenggibuSetup
         }
 
         /// 프로그램 안의 [업데이트 확인]에서 부름: 프로그램이 닫히기를 기다렸다가 덮어 설치하고 다시 실행
-        static int Update(string dir, int pid)
+        /// portable: 설치 없이 쓰는 폴더라 파일만 덮어씀(바로 가기·제거 목록은 만들지 않음)
+        static int Update(string dir, int pid, bool portable)
         {
-            Log("업데이트 시작: " + Version + " / " + dir);
+            Log("업데이트 시작: " + Version + " / " + dir + (portable ? " (설치 없이 쓰는 폴더)" : ""));
             if (pid > 0)
             {
                 try { Process.GetProcessById(pid).WaitForExit(60000); } catch { }
@@ -85,8 +87,13 @@ namespace SaenggibuSetup
             for (int i = 0; i < 20 && AppRunning(dir); i++) System.Threading.Thread.Sleep(500);
             try
             {
+                if (portable)
+                {
+                    if (AppRunning(dir)) throw new InvalidOperationException("프로그램이 실행 중입니다. 먼저 " + AppName + "를 닫아 주세요.");
+                    Extract(dir);
+                }
                 // 바탕화면 바로 가기는 원래 있던 경우에만 다시 만듦
-                Install(dir, File.Exists(DesktopLnk), null);
+                else Install(dir, File.Exists(DesktopLnk), null);
             }
             catch (Exception ex)
             {
@@ -110,13 +117,10 @@ namespace SaenggibuSetup
             return false;
         }
 
-        public static void Install(string dir, bool desktop, Action<string> status)
+        /// 설치 파일 안의 프로그램 파일을 폴더에 풀어 덮어씀
+        static void Extract(string dir)
         {
-            if (status == null) status = s => { };
-            if (AppRunning(dir)) throw new InvalidOperationException("프로그램이 실행 중입니다. 먼저 " + AppName + "를 닫아 주세요.");
             Directory.CreateDirectory(dir);
-
-            status("파일 복사 중…");
             using (var res = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
             {
                 if (res == null) throw new InvalidOperationException("설치 파일이 손상되었습니다(payload 없음).");
@@ -132,6 +136,16 @@ namespace SaenggibuSetup
                     }
                 }
             }
+        }
+
+        public static void Install(string dir, bool desktop, Action<string> status)
+        {
+            if (status == null) status = s => { };
+            if (AppRunning(dir)) throw new InvalidOperationException("프로그램이 실행 중입니다. 먼저 " + AppName + "를 닫아 주세요.");
+            Directory.CreateDirectory(dir);
+
+            status("파일 복사 중…");
+            Extract(dir);
             string self = Application.ExecutablePath;
             string uninst = Path.Combine(dir, "uninstall.exe");
             if (!self.Equals(uninst, StringComparison.OrdinalIgnoreCase)) File.Copy(self, uninst, true);

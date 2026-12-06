@@ -78,6 +78,24 @@ Start-Sleep -Seconds 5
 if (Test-Path $inst) { Write-Host "::warning::제거 후 설치 폴더가 남아 있습니다: $inst" }
 Write-Host "설치·제거 시험 통과"
 
+# 5. 설치 없이 쓰는 폴더의 [지금 업데이트](/update /portable): 파일만 바꾸고 제거 목록·uninstall.exe는 만들지 않음
+$port = Join-Path $tmp 'sh_portable\SaenggibuHelper'
+if (Test-Path $port) { Remove-Item $port -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $port | Out-Null
+Copy-Item (Join-Path $app '*') $port -Recurse -Force
+Set-Content -Path (Join-Path $port 'README.txt') -Value 'old' -Encoding UTF8
+$code = Invoke-Exe $setup.FullName "/update /portable `"/dir=$port`""
+Show-SetupLog
+if ($code -ne 0) { throw "압축판 업데이트 시험 실패 (종료 코드 $code)" }
+Start-Sleep -Seconds 3
+Get-Process SaenggibuHelper -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 1
+if ((Get-Content (Join-Path $port 'README.txt') -Raw -Encoding UTF8).Trim() -eq 'old') { throw "압축판 업데이트 뒤에도 파일이 바뀌지 않았습니다." }
+if (Test-Path (Join-Path $port 'uninstall.exe')) { throw "압축판 업데이트가 uninstall.exe를 만들었습니다." }
+if (Test-Path $reg) { throw "압축판 업데이트가 앱 제거 목록에 등록했습니다." }
+Remove-Item (Split-Path $port) -Recurse -Force -ErrorAction SilentlyContinue
+Write-Host "압축판 업데이트 시험 통과"
+
 # 5. 배포 파일 (GitHub 첨부 파일 이름은 영문으로)
 Copy-Item $setup.FullName (Join-Path $out "SaenggibuHelper_Setup_v$ver.exe")
 Add-Type -AssemblyName System.IO.Compression.FileSystem

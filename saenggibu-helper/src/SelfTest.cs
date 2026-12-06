@@ -240,6 +240,20 @@ namespace Saenggibu
                 Check("AI 파일 저장(화면)", File.Exists(xf));
             };
             ShotForm(ai, dir, "ai");
+            // 업데이트 화면: 새 버전이 있으면 설치판이든 압축판이든 [지금 업데이트]가 보여야 함
+            var up = new UpdateForm(null, false);
+            up.Shown += (s, e) =>
+            {
+                up.ShowRelease(new Updater.Release
+                {
+                    Tag = "v9.9.0", Name = "우리반 생기부 도우미 9.9.0", Notes = "- 새 기능\n- 고친 점", Ver = new Version(9, 9, 0),
+                    AssetName = "SaenggibuHelper_Setup_v9.9.0.exe", AssetUrl = "https://example.invalid/SaenggibuHelper_Setup_v9.9.0.exe",
+                });
+                bool portable;
+                string target = Updater.Target(out portable);
+                Check("업데이트 버튼 보임", up.UpdateOffered, target == null ? "설치판으로 설치" : portable ? "이 폴더 덮어쓰기" : "설치 폴더");
+            };
+            ShotForm(up, dir, "update");
         }
 
         static void ShotForm(Form f, string dir, string name)
