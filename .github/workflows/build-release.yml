@@ -1,0 +1,63 @@
+# Build, test and release (Windows)
+# - every push / manual run: build + self test + upload build files (Actions > run > Artifacts)
+# - push to main: if release v<Version> does not exist yet, create it with the installer
+#   (Version comes from saenggibu-helper/src/Program.cs)
+name: build-release
+
+on:
+  push:
+    paths:
+      - 'saenggibu-helper/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build and test
+        id: build
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File saenggibu-helper/ci/ci.ps1
+
+      - name: Upload build files
+        uses: actions/upload-artifact@v4
+        with:
+          name: SaenggibuHelper_v${{ steps.build.outputs.version }}
+          path: out/*
+          retention-days: 14
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: SaenggibuHelper_v${{ needs.build.outputs.version }}
+          path: out
+
+      - name: Create release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File saenggibu-helper/ci/release.ps1 -Version "${{ needs.build.outputs.version }}"
