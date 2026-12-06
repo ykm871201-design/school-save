@@ -44,7 +44,7 @@ if (-not (Test-Path $exe) -or -not $setup) { throw "빌드 결과 파일이 없�
 # 3. 자체 시험 (화면 시험은 빼고 단위 시험·예시문 검사만. 화면 시험은 PC에서)
 $result = Join-Path $out 'selftest.txt'
 $data = Join-Path $tmp 'sh_testdata'
-$code = Invoke-Exe $exe "/selftest /nouitest /net `"/out=$result`" `"/data=$data`""
+$code = Invoke-Exe $exe "/selftest /nouitest /net `"/out=$result`" `"/data=$data`" `"/shots=$out\shots`""
 if (Test-Path $result) { Get-Content $result -Encoding UTF8 | ForEach-Object { Write-Host $_ } }
 if ($code -ne 0) { throw "자체 시험 실패 (종료 코드 $code)" }
 

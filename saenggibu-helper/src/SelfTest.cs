@@ -43,6 +43,13 @@ namespace Saenggibu
                     Check("GitHub 접속", reached, ex.Message.Replace("\r\n", " "));
                 }
             }
+            // 화면 캡처: /shots=폴더 (시험용 자료 폴더 /data= 를 줄 때만. 가짜 학생으로 화면만 그려 보고 저장하지 않음)
+            string shots = null;
+            foreach (var a in args) if (a.StartsWith("/shots=", StringComparison.OrdinalIgnoreCase)) shots = a.Substring(7).Trim('"');
+            if (shots != null && Storage.DirOverride != null)
+            {
+                try { Shots(shots); } catch (Exception ex) { Check("화면 캡처 예외", false, ex.ToString()); }
+            }
             if (!uiOnly)
             {
                 try { Automation(); } catch (Exception ex) { Check("옮기기 시험 예외", false, ex.ToString()); }
@@ -92,7 +99,9 @@ namespace Saenggibu
             // 동봉된 예시문 검사
             Bank.Load();
             Check("동봉 예시문 읽기 오류 없음", Bank.Errors.Count == 0, string.Join(" / ", Bank.Errors.Take(5)));
-            Check("동봉 예시문 개수", Bank.Items.Count >= 2000, Bank.Items.Count + "개");
+            Check("동봉 예시문 개수", Bank.Items.Count >= 2900, Bank.Items.Count + "개");
+            int units = Bank.Items.Count(b => Bank.IsUnit(b));
+            Check("단원별 예시문 개수", units >= 950, units + "개");
             int odd = 0, three = 0;
             var oddList = new List<string>();
             foreach (var b in Bank.Items)
@@ -104,6 +113,55 @@ namespace Saenggibu
             Check("예시문 상·중·하 3문장", three == Bank.Items.Count, three + "/" + Bank.Items.Count);
             foreach (var g in Bank.Items.GroupBy(b => b.Area + (b.Area == "교과" ? ":" + b.Subject + ":" + b.Band : "")).OrderBy(g => g.Key))
                 log.AppendLine("      " + g.Key + " " + g.Count() + "개");
+        }
+
+        static void Snap(Form f, string file)
+        {
+            Application.DoEvents();
+            using (var bmp = new Bitmap(f.Width, f.Height))
+            {
+                f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
+                bmp.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+            }
+        }
+
+        static void Shots(string dir)
+        {
+            Directory.CreateDirectory(dir);
+            var data = new AppData();
+            data.Info.Grade = 3;
+            data.EnsureDefaults();
+            var rnd = new Random(7);
+            var lv = data.LevelsOf("국어");
+            for (int i = 1; i <= 24; i++)
+            {
+                var s = new Student { Id = "s" + i, No = i, Name = "학생" + i.ToString("00") };
+                data.Students.Add(s);
+                if (i <= 22) lv[s.Id] = i % 5 == 0 ? 0 : i % 4 == 0 ? 2 : rnd.Next(3);
+            }
+            var item = Items.Build(data).First(x => x.Key == "교과|국어|1");
+            using (var f = new AutoFillForm(data, item))
+            {
+                f.NoSave = true;
+                f.StartPosition = FormStartPosition.Manual;
+                f.Location = new Point(0, 0);
+                f.Show();
+                string a = Path.Combine(dir, "autofill.png");
+                Snap(f, a);
+                var res = f.PlanOnly(1);
+                Check("자동 배치 화면 캡처", File.Exists(a), res.Texts.Count + "명 배치");
+                using (var p = f.PreviewForm(res, 0))
+                {
+                    p.StartPosition = FormStartPosition.Manual;
+                    p.Location = new Point(0, 0);
+                    p.Show();
+                    string b = Path.Combine(dir, "autofill_preview.png");
+                    Snap(p, b);
+                    Check("미리보기 화면 캡처", File.Exists(b));
+                    p.Close();
+                }
+                f.Close();
+            }
         }
 
         static void AutoFillTests()

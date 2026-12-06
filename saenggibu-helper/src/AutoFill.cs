@@ -90,6 +90,24 @@ namespace Saenggibu
             return res;
         }
 
+        /// 고른 범위로 배치하면 같은 문장을 maxShare명보다 많이 써야 할 것 같은 수준(0상 1중 2하)
+        public static List<int> Short(IList<BankItem> pool, IEnumerable<int> studentLevels, int target, int maxShare)
+        {
+            var res = new List<int>();
+            var counts = new int[3];
+            foreach (var l in studentLevels) if (l >= 0 && l <= 2) counts[l]++;
+            for (int lv = 0; lv < 3; lv++)
+            {
+                if (counts[lv] == 0) continue;
+                var lens = pool.Select(b => Sent(b, lv)).Where(s => s.Length > 0).Select(s => TextTools.Chars(s) + 1).ToList();
+                if (lens.Count == 0) { res.Add(lv); continue; }
+                double avg = lens.Average();
+                int need = Math.Min(lens.Count, (int)Math.Ceiling(target / avg));
+                if ((long)counts[lv] * need > (long)lens.Count * Math.Max(1, maxShare)) res.Add(lv);
+            }
+            return res;
+        }
+
         static string PairKey(string a, string b)
         {
             return string.CompareOrdinal(a, b) < 0 ? a + "|" + b : b + "|" + a;
@@ -108,6 +126,7 @@ namespace Saenggibu
         RadioButton rbEmpty, rbAppend, rbOver;
         Label lbCount, lbLimit, lbPool;
         bool loading;
+        public bool NoSave;   // 자체 시험 화면 캡처용: 닫을 때 저장하지 않음
 
         class CatEntry
         {
@@ -168,12 +187,15 @@ namespace Saenggibu
                 Ui.Btn("모두 선택", (s, e) => CheckCats(c => true)),
                 Ui.Btn("모두 해제", (s, e) => CheckCats(c => false)));
             lbPool = Ui.Lbl("", 9f, false, Ui.Muted);
+            lbPool.AutoSize = false; lbPool.Height = Ui.S(46);
             lbPool.Dock = DockStyle.Bottom;
             var catWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Ui.S(4), 0, Ui.S(8), 0) };
             catWrap.Controls.Add(cats); catWrap.Controls.Add(catBar); catWrap.Controls.Add(lbPool);
 
             nuTarget = new NumericUpDown { Minimum = 50, Maximum = 500, Increment = 10, Value = 200, Width = Ui.S(80), Font = Ui.F(11f) };
             nuShare = new NumericUpDown { Minimum = 1, Maximum = 20, Value = 3, Width = Ui.S(60), Font = Ui.F(11f) };
+            nuTarget.ValueChanged += (s, e) => { if (!loading) UpdatePool(); };
+            nuShare.ValueChanged += (s, e) => { if (!loading) UpdatePool(); };
             lbLimit = Ui.Lbl("", 9f, false, Ui.Muted);
             var tbRow = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Ui.S(4)) };
             foreach (var n in new[] { 100, 150, 200, 250, 300, 400 })
@@ -252,7 +274,6 @@ namespace Saenggibu
             lbLimit.Text = "자 (이 항목 최대 " + limit + "자)";
             loading = false;
             UpdateCount();
-            UpdatePool();
         }
 
         static string Key(CatEntry c) { return (c.Unit ? "단원:" : "영역:") + c.Name; }
@@ -286,9 +307,19 @@ namespace Saenggibu
         void UpdatePool()
         {
             if (CurItem == null) return;
-            int n = Pool().Count;
-            lbPool.Text = "고른 범위의 주제 " + n + "개 (주제마다 상·중·하 문장이 하나씩)";
-            if (cats.Items.Count == 0) lbPool.Text = "이 과목·학년의 예시문이 아직 없습니다.";
+            var pool = Pool();
+            lbPool.Text = "고른 범위의 주제 " + pool.Count + "개 (주제마다 상·중·하 문장이 하나씩)";
+            lbPool.ForeColor = Ui.Muted;
+            if (cats.Items.Count == 0) { lbPool.Text = "이 과목·학년의 예시문이 아직 없습니다."; return; }
+            var lv = Levels;
+            var levels = students.Where(s => lv.ContainsKey(s.Id)).Select(s => lv[s.Id]).ToList();
+            var shortLv = AutoFill.Short(pool, levels, (int)nuTarget.Value, (int)nuShare.Value);
+            if (pool.Count > 0 && shortLv.Count > 0)
+            {
+                lbPool.Text += "\r\n※ '" + string.Join("', '", shortLv.Select(l => Bank.LevelNames[l])) + "' 수준 문장이 모자라 같은 문장이 " + nuShare.Value +
+                    "명보다 많이 겹칠 수 있습니다. 범위를 넓히거나 글자수를 줄여 보세요.";
+                lbPool.ForeColor = Ui.Caution;
+            }
         }
 
         void PaintLevel(int r)
@@ -346,7 +377,16 @@ namespace Saenggibu
             int[] n = new int[3];
             foreach (var s in students) { int v; if (lv.TryGetValue(s.Id, out v) && v >= 0 && v <= 2) n[v]++; }
             int none = students.Count - n[0] - n[1] - n[2];
+            if (!loading) UpdatePool();
             lbCount.Text = CurItem.Subject + "  상 " + n[0] + " · 중 " + n[1] + " · 하 " + n[2] + (none > 0 ? " · 미입력 " + none : "") + "명";
+        }
+
+        /// 자체 시험 화면 캡처용: 지금 설정으로 배치만 계산 (자료는 바꾸지 않음)
+        public AutoFill.Result PlanOnly(int seed)
+        {
+            var sids = students.Where(s => Levels.ContainsKey(s.Id)).Select(s => s.Id).ToList();
+            var room = sids.ToDictionary(s => s, s => Limit);
+            return AutoFill.Plan(sids, Levels, Pool(), (int)nuTarget.Value, room, (int)nuShare.Value, new Random(seed));
         }
 
         void Run()
@@ -382,7 +422,7 @@ namespace Saenggibu
             var res = AutoFill.Plan(sids, Levels, pool, target, room, (int)nuShare.Value, rnd);
             while (true)
             {
-                int answer = Preview(res, pool, mode);
+                int answer = Preview(res, mode);
                 if (answer == 1) { res = AutoFill.Plan(sids, Levels, pool, target, room, (int)nuShare.Value, rnd); continue; }
                 if (answer == 0) return;
                 break;
@@ -408,9 +448,18 @@ namespace Saenggibu
         }
 
         /// 미리보기: 2 적용, 1 다시 섞기, 0 취소
-        int Preview(AutoFill.Result res, List<BankItem> pool, int mode)
+        int Preview(AutoFill.Result res, int mode)
         {
-            using (var f = new Form())
+            using (var f = PreviewForm(res, mode))
+            {
+                f.ShowDialog(this);
+                return f.Tag is int ? (int)f.Tag : 0;
+            }
+        }
+
+        public Form PreviewForm(AutoFill.Result res, int mode)
+        {
+            var f = new Form();
             {
                 Ui.Form(f, "자동 배치 미리보기 — " + CurItem.Label, 1000, 640);
                 var g = new DataGridView
@@ -440,25 +489,23 @@ namespace Saenggibu
                 if (res.Relaxed > 0) info += "\r\n고른 범위의 문장이 모자라 같은 문장을 " + nuShare.Value + "명보다 많이 쓴 경우가 " + res.Relaxed + "번 있습니다. 범위를 넓히면 줄어듭니다.";
                 var lb = Ui.Lbl(info, 9.5f, false, res.Relaxed > 0 ? Ui.Caution : Ui.Ink);
                 lb.Dock = DockStyle.Top; lb.Padding = new Padding(Ui.S(8), Ui.S(4), 0, Ui.S(4));
-                int answer = 0;
-                var ok = Ui.Btn("이대로 적용", (s, e) => { answer = 2; f.Close(); }, true);
-                var again = Ui.Btn("다시 섞기", (s, e) => { answer = 1; f.Close(); });
-                var cancel = Ui.Btn("취소", (s, e) => { answer = 0; f.Close(); });
+                var ok = Ui.Btn("이대로 적용", (s, e) => { f.Tag = 2; f.Close(); }, true);
+                var again = Ui.Btn("다시 섞기", (s, e) => { f.Tag = 1; f.Close(); });
+                var cancel = Ui.Btn("취소", (s, e) => { f.Tag = 0; f.Close(); });
                 var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Padding = new Padding(Ui.S(6)) };
                 bar.Controls.Add(ok); bar.Controls.Add(again); bar.Controls.Add(cancel);
                 var wrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Ui.S(8), 0, Ui.S(8), 0) };
                 wrap.Controls.Add(g);
                 f.Controls.Add(wrap); f.Controls.Add(lb); f.Controls.Add(bar);
                 f.CancelButton = cancel;
-                f.ShowDialog(this);
-                return answer;
+                return f;
             }
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             SaveSetting();
-            try { Storage.Save(data); } catch { }
+            if (!NoSave) try { Storage.Save(data); } catch { }
             base.OnFormClosing(e);
         }
     }
