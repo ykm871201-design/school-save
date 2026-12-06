@@ -52,6 +52,7 @@ namespace SaenggibuSetup
             catch (Exception ex)
             {
                 if (!silent) MessageBox.Show(ex.Message, AppName + " 설치", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                else Log("오류: " + ex);
                 return 1;
             }
         }
@@ -94,9 +95,10 @@ namespace SaenggibuSetup
 
             status("바로 가기 만드는 중…");
             string exe = Path.Combine(dir, ExeName);
-            Shortcut(StartMenuLnk, exe, dir);
-            if (desktop) Shortcut(DesktopLnk, exe, dir);
-            else if (File.Exists(DesktopLnk)) File.Delete(DesktopLnk);
+            // 바로 가기는 못 만들어도 설치는 계속함 (폴더가 없거나 막힌 컴퓨터 대비)
+            TryShortcut(StartMenuLnk, exe, dir);
+            if (desktop) TryShortcut(DesktopLnk, exe, dir);
+            else { try { if (File.Exists(DesktopLnk)) File.Delete(DesktopLnk); } catch { } }
 
             status("등록 중…");
             using (var k = Registry.CurrentUser.CreateSubKey(UninstKey))
@@ -115,6 +117,29 @@ namespace SaenggibuSetup
                 k.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"));
             }
             status("설치를 마쳤습니다.");
+        }
+
+        /// 조용한 설치·제거에서 생긴 일을 %TEMP%\SaenggibuHelper_setup.log 에 남김
+        public static string LogFile
+        {
+            get { return Path.Combine(Path.GetTempPath(), "SaenggibuHelper_setup.log"); }
+        }
+
+        static void Log(string msg)
+        {
+            try { File.AppendAllText(LogFile, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + msg + "\r\n", System.Text.Encoding.UTF8); } catch { }
+        }
+
+        static void TryShortcut(string lnk, string target, string workDir)
+        {
+            try
+            {
+                string folder = Path.GetDirectoryName(lnk);
+                if (string.IsNullOrEmpty(folder) || !Path.IsPathRooted(lnk)) { Log("바로 가기 건너뜀(폴더 없음): " + lnk); return; }
+                Directory.CreateDirectory(folder);
+                Shortcut(lnk, target, workDir);
+            }
+            catch (Exception ex) { Log("바로 가기 만들기 실패: " + lnk + " / " + ex.Message); }
         }
 
         static void Shortcut(string lnk, string target, string workDir)
@@ -147,6 +172,7 @@ namespace SaenggibuSetup
             if (AppRunning(dir))
             {
                 if (!silent) MessageBox.Show("프로그램이 실행 중입니다. 닫은 뒤 다시 제거해 주세요.", AppName);
+                else Log("제거 중단: 프로그램이 실행 중임");
                 return 1;
             }
             try { if (File.Exists(StartMenuLnk)) File.Delete(StartMenuLnk); } catch { }

@@ -40,15 +40,25 @@ $p = Start-Process -FilePath $exe -ArgumentList @('/selftest', '/nouitest', "/ou
 if (Test-Path $result) { Get-Content $result -Encoding UTF8 | ForEach-Object { Write-Host $_ } }
 if ($p.ExitCode -ne 0) { throw "자체 시험 실패 (종료 코드 $($p.ExitCode))" }
 
-# 4. 설치·제거 시험 (조용한 설치)
-$inst = Join-Path $tmp 'sh_install'
+# 4. 설치·제거 시험 (조용한 설치). 제거 프로그램은 폴더 이름이 SaenggibuHelper일 때만 폴더를 지움
+$inst = Join-Path $tmp 'sh_install\SaenggibuHelper'
+$setupLog = Join-Path ([IO.Path]::GetTempPath()) 'SaenggibuHelper_setup.log'
+if (Test-Path $setupLog) { Remove-Item $setupLog -Force }
+function Show-SetupLog { if (Test-Path $setupLog) { Get-Content $setupLog -Encoding UTF8 | ForEach-Object { Write-Host "  설치 기록: $_" } } }
 $p = Start-Process -FilePath $setup.FullName -ArgumentList @('/silent', "/dir=`"$inst`"") -Wait -PassThru
+Show-SetupLog
 if ($p.ExitCode -ne 0) { throw "설치 시험 실패 (종료 코드 $($p.ExitCode))" }
-foreach ($f in @('SaenggibuHelper.exe', 'uninstall.exe', 'bank')) {
+foreach ($f in @('SaenggibuHelper.exe', 'uninstall.exe', 'bank', 'README.txt')) {
     if (-not (Test-Path (Join-Path $inst $f))) { throw "설치 후 $f 가 없습니다." }
 }
+$reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SaenggibuHelper'
+if (-not (Test-Path $reg)) { throw "앱 제거 목록에 등록되지 않았습니다." }
 $p = Start-Process -FilePath (Join-Path $inst 'uninstall.exe') -ArgumentList @('/uninstall', '/silent') -Wait -PassThru
+Show-SetupLog
 if ($p.ExitCode -ne 0) { throw "제거 시험 실패 (종료 코드 $($p.ExitCode))" }
+if (Test-Path $reg) { throw "제거 후에도 앱 제거 목록에 남아 있습니다." }
+Start-Sleep -Seconds 5
+if (Test-Path $inst) { Write-Host "::warning::제거 후 설치 폴더가 남아 있습니다: $inst" }
 Write-Host "설치·제거 시험 통과"
 
 # 5. 배포 파일 (GitHub 첨부 파일 이름은 영문으로)
