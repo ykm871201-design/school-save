@@ -16,7 +16,7 @@ namespace SaenggibuSetup
     {
         const string AppName = "우리반 생기부 도우미";
         const string AppId = "SaenggibuHelper";
-        const string Version = "1.7.1";
+        const string Version = "1.7.2";
         const string ExeName = "SaenggibuHelper.exe";
         const string UninstKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + AppId;
 
