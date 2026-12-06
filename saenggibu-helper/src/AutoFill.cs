@@ -144,7 +144,7 @@ namespace Saenggibu
             Ui.Form(this, "교과 자동 배치 — 수준에 맞는 예시문을 학생마다 다르게", 1060, 700);
             MinimumSize = new Size(Ui.S(860), Ui.S(560));
 
-            cbItem = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Ui.S(240), MaxDropDownItems = 30 };
+            cbItem = Combo.Make(240, 10f, 34);
             foreach (var it in items) cbItem.Items.Add(it);
             cbItem.SelectedIndexChanged += (s, e) => { SaveSetting(); LoadItem(); };
             var top = Ui.Row(Ui.Lbl("항목"), cbItem,
@@ -157,9 +157,8 @@ namespace Saenggibu
                 RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.CellSelect, MultiSelect = true,
                 BackgroundColor = Ui.Surface, BorderStyle = BorderStyle.None, AllowUserToResizeColumns = false,
             };
+            Ui.Table(grid, c => c == 2);
             grid.DefaultCellStyle.Font = Ui.F(10.5f);
-            grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(255, 236, 153);
-            grid.DefaultCellStyle.SelectionForeColor = Ui.Ink;
             grid.Columns.Add("no", "번호"); grid.Columns.Add("name", "이름"); grid.Columns.Add("lv", "수준"); grid.Columns.Add("len", "지금 글자수");
             grid.Columns[0].Width = Ui.S(56); grid.Columns[1].Width = Ui.S(90); grid.Columns[2].Width = Ui.S(70); grid.Columns[3].Width = Ui.S(96);
             grid.Columns[2].DefaultCellStyle.Font = Ui.FB(11f);
@@ -468,10 +467,10 @@ namespace Saenggibu
                     RowHeadersVisible = false, BackgroundColor = Ui.Surface, BorderStyle = BorderStyle.None,
                     AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells, SelectionMode = DataGridViewSelectionMode.FullRowSelect,
                 };
+                Ui.Table(g, c => c == 2);
                 g.DefaultCellStyle.Font = Ui.F(10f);
                 g.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-                g.DefaultCellStyle.SelectionBackColor = Color.FromArgb(255, 246, 204);
-                g.DefaultCellStyle.SelectionForeColor = Ui.Ink;
+                g.DefaultCellStyle.Padding = new Padding(Ui.S(6), Ui.S(8), Ui.S(6), Ui.S(8));
                 g.Columns.Add("no", "번호"); g.Columns.Add("name", "이름"); g.Columns.Add("lv", "수준"); g.Columns.Add("len", "글자수"); g.Columns.Add("text", mode == 1 ? "새로 붙일 문장" : "문장");
                 g.Columns[0].Width = Ui.S(50); g.Columns[1].Width = Ui.S(80); g.Columns[2].Width = Ui.S(50); g.Columns[3].Width = Ui.S(64);
                 g.Columns[4].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;

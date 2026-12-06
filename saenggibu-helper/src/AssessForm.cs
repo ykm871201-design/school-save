@@ -25,7 +25,7 @@ namespace Saenggibu
             MinimumSize = new Size(Ui.S(800), Ui.S(500));
             students = data.SortedStudents();
 
-            cbItem = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Ui.S(270), MaxDropDownItems = 30 };
+            cbItem = Combo.Make(270, 10f, 34);
             foreach (var it in items) cbItem.Items.Add(it);
             cbItem.SelectedIndexChanged += (s, e) => LoadItem();
 
@@ -44,11 +44,10 @@ namespace Saenggibu
                 RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.CellSelect, MultiSelect = true,
                 BackgroundColor = Ui.Surface, BorderStyle = BorderStyle.None, ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
             };
+            Ui.Table(grid, c => c >= 2);
             grid.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
             grid.DefaultCellStyle.Font = Ui.FB(11f);
             grid.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
-            grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(255, 236, 153);
-            grid.DefaultCellStyle.SelectionForeColor = Ui.Ink;
             grid.CellClick += (s, e) => { if (e.RowIndex >= 0 && e.ColumnIndex >= 2) Cycle(e.RowIndex, e.ColumnIndex); };
             grid.KeyDown += OnGridKey;
             grid.ColumnHeaderMouseClick += (s, e) => { if (e.Button == MouseButtons.Right && e.ColumnIndex >= 2) ColumnMenu(e.ColumnIndex); };

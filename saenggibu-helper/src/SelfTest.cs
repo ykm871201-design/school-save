@@ -200,6 +200,34 @@ namespace Saenggibu
                 Check("메인 화면 캡처", File.Exists(c));
                 m.Close();
             }
+
+            // 다른 화면들: 수행평가는 주제 3개에 수준을 넣어 둠
+            var asm = data.GetAssessment(item.Key, true);
+            foreach (var bi in Bank.For(item, data).Take(3))
+            {
+                var tp = new AssessTopic { Id = "t" + asm.Topics.Count, Category = bi.Category, Topic = bi.Topic, S = bi.S.ToList() };
+                for (int i = 0; i < 20; i++) tp.Levels[data.Students[i].Id] = (i + asm.Topics.Count) % 3;
+                asm.Topics.Add(tp);
+            }
+            ShotForm(new AssessForm(data, item), dir, "assess");
+            ShotForm(new NeisForm(data, item.Key, () => { }), dir, "neis");
+            ShotForm(new CheckForm(data, item), dir, "check");
+            ShotForm(new StudentsForm(data), dir, "students");
+            ShotForm(new SettingsForm(data), dir, "settings");
+        }
+
+        static void ShotForm(Form f, string dir, string name)
+        {
+            try
+            {
+                f.StartPosition = FormStartPosition.Manual;
+                f.Location = new Point(0, 0);
+                f.Show();
+                string file = Path.Combine(dir, name + ".png");
+                Snap(f, file);
+                Check(name + " 화면 캡처", File.Exists(file));
+            }
+            finally { f.Dispose(); }
         }
 
         static void AutoFillTests()

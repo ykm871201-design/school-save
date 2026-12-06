@@ -35,6 +35,8 @@ namespace Saenggibu
                 Dock = DockStyle.Fill, AllowUserToAddRows = true, AllowUserToDeleteRows = true, RowHeadersWidth = Ui.S(28),
                 BackgroundColor = Ui.Surface, BorderStyle = BorderStyle.None, SelectionMode = DataGridViewSelectionMode.CellSelect,
             };
+            Ui.Table(grid);
+            grid.RowTemplate.Height = Ui.S(34);
             grid.Columns.Add("no", "번호"); grid.Columns.Add("name", "이름");
             grid.Columns[0].Width = Ui.S(70); grid.Columns[1].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
             grid.DefaultCellStyle.Font = Ui.F(11f);

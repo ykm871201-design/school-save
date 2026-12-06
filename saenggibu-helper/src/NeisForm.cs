@@ -68,7 +68,7 @@ namespace Saenggibu
                 "※ 처음에는 [2명만 시험]으로 칸 이동이 맞는지 확인하세요. 칸이 어긋나면 '다음 칸 이동'을 바꿔 보세요."
             };
 
-            cbItem = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Ui.S(260) };
+            cbItem = Combo.Make(260, 10f, 34);
             foreach (var it in items) cbItem.Items.Add(it);
             cbItem.SelectedIndexChanged += (s, e) => { hotIndex = 0; RefreshGrid(); };
 
@@ -79,9 +79,9 @@ namespace Saenggibu
             nFrom.ValueChanged += (s, e) => { hotIndex = 0; RefreshGrid(); };
             nTo.ValueChanged += (s, e) => { hotIndex = 0; RefreshGrid(); };
 
-            cbSpeed = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Ui.S(150) };
+            cbSpeed = Combo.Make(150, 10f, 34);
             cbSpeed.Items.AddRange(SpeedNames);
-            cbMove = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Ui.S(150) };
+            cbMove = Combo.Make(150, 10f, 34);
             cbMove.Items.AddRange(MoveNames);
             tbMoveCustom = new TextBox { Width = Ui.S(120), Text = "{TAB}" };
             cbMove.SelectedIndexChanged += (s, e) => { tbMoveCustom.Visible = cbMove.SelectedIndex == MoveSpecs.Length - 1; };
@@ -91,7 +91,7 @@ namespace Saenggibu
             chkJoin = new CheckBox { Text = "줄바꿈을 띄어쓰기로", AutoSize = true, Checked = true, Margin = new Padding(Ui.S(3), Ui.S(6), Ui.S(8), 0) };
             chkJoin.CheckedChanged += (s, e) => RefreshGrid();
 
-            cbHotkey = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Ui.S(70) };
+            cbHotkey = Combo.Make(80, 10f, 34);
             cbHotkey.Items.AddRange(new object[] { "F6", "F7", "F8", "F9", "F10", "F11", "F12" });
             chkHotMove = new CheckBox { Text = "넣은 뒤 다음 칸으로 이동", AutoSize = true, Margin = new Padding(Ui.S(3), Ui.S(6), Ui.S(8), 0) };
 
@@ -121,6 +121,7 @@ namespace Saenggibu
                 BackgroundColor = Ui.Surface, BorderStyle = BorderStyle.None, MultiSelect = false,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None,
             };
+            Ui.Table(grid);
             grid.Columns.Add("no", "번호"); grid.Columns.Add("name", "이름"); grid.Columns.Add("len", "글자수");
             grid.Columns.Add("bytes", "바이트"); grid.Columns.Add("text", "내용");
             grid.Columns[0].Width = Ui.S(58); grid.Columns[1].Width = Ui.S(84); grid.Columns[2].Width = Ui.S(70); grid.Columns[3].Width = Ui.S(74);
@@ -205,7 +206,7 @@ namespace Saenggibu
         void MarkRow(int idx)
         {
             for (int i = 0; i < grid.Rows.Count; i++)
-                grid.Rows[i].DefaultCellStyle.BackColor = i == idx ? Color.FromArgb(255, 243, 191) : Ui.Surface;
+                grid.Rows[i].DefaultCellStyle.BackColor = i == idx ? Ui.CautionSoft : Ui.Surface;
             if (idx >= 0 && idx < grid.Rows.Count)
             {
                 grid.ClearSelection();

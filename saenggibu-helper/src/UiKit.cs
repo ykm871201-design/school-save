@@ -68,6 +68,22 @@ namespace Saenggibu
             f.ClientSize = new Size(S(w), S(h));
             f.StartPosition = FormStartPosition.CenterParent;
             try { f.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            f.Load += (s, e) => Polish(f);
+        }
+
+        /// 입체 테두리(옛 Windows 모양)를 가는 선으로
+        public static void Polish(Control root)
+        {
+            foreach (Control c in root.Controls)
+            {
+                var tb = c as TextBoxBase;
+                if (tb != null && tb.BorderStyle == BorderStyle.Fixed3D) tb.BorderStyle = BorderStyle.FixedSingle;
+                var ud = c as UpDownBase;
+                if (ud != null && ud.BorderStyle == BorderStyle.Fixed3D) ud.BorderStyle = BorderStyle.FixedSingle;
+                var lb = c as ListBox;
+                if (lb != null && lb.BorderStyle == BorderStyle.Fixed3D) lb.BorderStyle = BorderStyle.FixedSingle;
+                if (c.HasChildren) Polish(c);
+            }
         }
 
         /// 기본 버튼. primary면 파란 주 버튼, 아니면 흰 보조 버튼
@@ -102,7 +118,11 @@ namespace Saenggibu
                 Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 WrapContents = true, Padding = new Padding(S(4)), BackColor = Color.Transparent,
             };
-            p.ControlAdded += (s, e) => { if (e.Control.Dock == DockStyle.None) e.Control.Anchor = AnchorStyles.Left; };
+            p.ControlAdded += (s, e) =>
+            {
+                if (e.Control.Dock == DockStyle.None) e.Control.Anchor = AnchorStyles.Left;
+                if (e.Control is RadioButton || e.Control is CheckBox) e.Control.Margin = new Padding(S(4), S(3), S(10), S(3));
+            };
             p.Controls.AddRange(cs);
             return p;
         }
@@ -148,7 +168,49 @@ namespace Saenggibu
             return Bg;
         }
 
-        /// 표 공통 모양
+        /// 표 공통 모양: 가로줄만, 머리글은 옅은 회색 굵은 글자, 줄 높이 32, 고른 칸은 옅은 파랑.
+        /// levelCol을 주면 그 열의 상·중·하를 색 배지로 그림. 줄을 넣기 전에 부름
+        public static void Table(DataGridView g, Func<int, bool> levelCol = null)
+        {
+            StyleGrid(g);
+            g.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+            g.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+            g.RowHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+            if (g.ColumnHeadersHeightSizeMode != DataGridViewColumnHeadersHeightSizeMode.AutoSize)
+            {
+                g.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+                g.ColumnHeadersHeight = S(36);
+            }
+            g.RowTemplate.Height = S(32);
+            g.DefaultCellStyle.Padding = new Padding(S(6), 0, S(6), 0);
+            g.ColumnHeadersDefaultCellStyle.Padding = new Padding(S(6), S(6), S(6), S(6));
+            if (levelCol != null)
+                g.CellPainting += (s, e) => { if (e.RowIndex >= 0 && e.ColumnIndex >= 0 && levelCol(e.ColumnIndex)) PaintLevel(e); };
+        }
+
+        /// 상·중·하 칸: 옅은 바탕의 둥근 배지
+        public static void PaintLevel(DataGridViewCellPaintingEventArgs e)
+        {
+            var text = e.FormattedValue as string;
+            int lv = text == null ? -1 : Array.IndexOf(Bank.LevelNames, text);
+            if (lv < 0) return;
+            e.Paint(e.CellBounds, e.PaintParts & ~DataGridViewPaintParts.ContentForeground);
+            var g = e.Graphics;
+            using (var f = FB(9.5f))
+            {
+                var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+                int w = TextRenderer.MeasureText(text, f, Size.Empty, flags | TextFormatFlags.NoPadding).Width + S(18), h = S(22);
+                var b = e.CellBounds;
+                var r = new Rectangle(b.X + (b.Width - w) / 2, b.Y + (b.Height - h) / 2, w, h);
+                var old = g.SmoothingMode;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                FillRound(g, LevelSoft(lv), r, Sf(6));
+                g.SmoothingMode = old;
+                TextRenderer.DrawText(g, text, f, r, LevelColor(lv), flags);
+            }
+            e.Handled = true;
+        }
+
         public static void StyleGrid(DataGridView g)
         {
             g.BackgroundColor = Surface;

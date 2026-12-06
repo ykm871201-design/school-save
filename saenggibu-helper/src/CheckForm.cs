@@ -27,7 +27,7 @@ namespace Saenggibu
             Ui.Form(this, "점검", 960, 620);
             MinimumSize = new Size(Ui.S(700), Ui.S(420));
 
-            cbScope = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Ui.S(270), MaxDropDownItems = 30 };
+            cbScope = Combo.Make(270, 10f, 34);
             cbScope.Items.Add("모든 항목");
             foreach (var it in items) cbScope.Items.Add(it);
             int i = current == null ? -1 : items.FindIndex(x => x.Key == current.Key);
